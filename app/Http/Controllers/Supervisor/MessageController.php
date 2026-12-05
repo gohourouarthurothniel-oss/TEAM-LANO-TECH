@@ -47,7 +47,7 @@ class MessageController extends Controller
         $message->localities()->sync($data['localities']);
 
         return redirect()
-            ->route('supervisor.messages.index')
+            ->route('supervisor.messages.index', ['tab' => 'published'])
             ->with('status', 'Message de sensibilisation publié.');
     }
 
@@ -56,7 +56,7 @@ class MessageController extends Controller
         $message->update(['is_published' => 0]);
 
         return redirect()
-            ->route('supervisor.messages.index')
+            ->route('supervisor.messages.index', ['tab' => 'published'])
             ->with('status', 'Message archivé.');
     }
 }

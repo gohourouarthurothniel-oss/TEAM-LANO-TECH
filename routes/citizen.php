@@ -6,7 +6,8 @@ use App\Http\Controllers\Citizen\OrientationController;
 use App\Http\Controllers\Citizen\ReportController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [HomeController::class, 'index'])->name('citizen.home');
+Route::get('/', [HomeController::class, 'landing'])->name('landing');
+Route::get('/accueil', [HomeController::class, 'index'])->name('citizen.home');
 
 Route::get('/signaler', [ReportController::class, 'create'])->name('citizen.report.create');
 Route::post('/signaler', [ReportController::class, 'store'])

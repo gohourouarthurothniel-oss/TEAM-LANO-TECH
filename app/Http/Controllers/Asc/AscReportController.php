@@ -59,12 +59,38 @@ class AscReportController extends Controller
         $user = $request->user();
         abort_unless($user->locality_id, 403);
 
-        $reports = Report::with(['syndrome', 'locality'])
-            ->where('locality_id', $user->locality_id)
+        $user->load('locality');
+
+        $period = in_array($request->query('period'), ['today', 'week', 'month'], true)
+            ? $request->query('period')
+            : 'week';
+
+        $today = now()->toDateString();
+        $weekStart = now()->subDays(6)->toDateString();
+        $monthStart = now()->subDays(29)->toDateString();
+
+        $base = Report::where('locality_id', $user->locality_id);
+
+        $counts = [
+            'today' => (clone $base)->whereDate('reported_on', $today)->count(),
+            'week' => (clone $base)->where('reported_on', '>=', $weekStart)->count(),
+            'month' => (clone $base)->where('reported_on', '>=', $monthStart)->count(),
+        ];
+
+        $from = match ($period) {
+            'today' => $today,
+            'month' => $monthStart,
+            default => $weekStart,
+        };
+
+        $reports = (clone $base)
+            ->with(['syndrome', 'locality'])
+            ->where('reported_on', '>=', $from)
             ->orderByDesc('reported_on')
             ->orderByDesc('id')
-            ->paginate(25);
+            ->paginate(25)
+            ->withQueryString();
 
-        return view('asc.reports', compact('user', 'reports'));
+        return view('asc.reports', compact('user', 'reports', 'period', 'counts'));
     }
 }

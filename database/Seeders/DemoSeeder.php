@@ -2,12 +2,13 @@
 
 namespace Database\Seeders;
 
+use App\Models\Alert;
+use App\Models\AlertEvent;
 use App\Models\Locality;
 use App\Models\Report;
 use App\Models\Syndrome;
 use App\Models\User;
 use App\Services\AlertDetector;
-use App\Services\VigilanceClassifier;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -42,32 +43,33 @@ class DemoSeeder extends Seeder
         $ascUserId = User::where('email', 'asc@demo.local')->value('id');
 
         $rows = [];
-        $add = function (string $localityName, string $syndromeCode, int $daysAgo) use (&$rows, $loc, $syn, $ascUserId) {
+        $add = function (string $localityName, string $syndromeCode, int $daysAgo, ?string $level = null) use (&$rows, $loc, $syn, $ascUserId) {
             $rows[] = $this->makeRow(
                 $loc[$localityName],
                 $syn[$syndromeCode],
                 $daysAgo,
-                $localityName === 'Yamoussoukro' ? $ascUserId : null
+                $localityName === 'Yamoussoukro' ? $ascUserId : null,
+                $level
             );
         };
 
         // Foyer injecté : Yamoussoukro x diarrhée aiguë
         foreach ([1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6] as $d) {
-            $add('Yamoussoukro', 'diarrhee_aigue', $d);
+            $add('Yamoussoukro', 'diarrhee_aigue', $d, 'eleve');
         }
         foreach ([9, 14, 20, 30] as $d) {
-            $add('Yamoussoukro', 'diarrhee_aigue', $d);
+            $add('Yamoussoukro', 'diarrhee_aigue', $d, 'eleve');
         }
 
-        // Presque-alerte : Abobo x fièvre et toux
-        foreach ([1, 2, 3, 5] as $d) {
-            $add('Abobo', 'fievre_toux', $d);
+        // Second foyer : Abobo x fièvre et toux, laissé en attente de décision.
+        foreach ([1, 2, 3, 4, 5] as $d) {
+            $add('Abobo', 'fievre_toux', $d, 'modere');
         }
         foreach ([10, 17, 24, 31] as $d) {
-            $add('Abobo', 'fievre_toux', $d);
+            $add('Abobo', 'fievre_toux', $d, 'modere');
         }
 
-        // Bruit de fond : 326 signalements supplémentaires sur J-1..J-45
+        // Bruit de fond : 325 signalements supplémentaires sur J-1..J-45
         $protected = ['Yamoussoukro|diarrhee_aigue', 'Abobo|fievre_toux'];
         $locWeights = [
             'Cocody'       => 14,
@@ -87,7 +89,7 @@ class DemoSeeder extends Seeder
         ];
 
         $count = 0;
-        while ($count < 326) {
+        while ($count < 325) {
             $l = $this->pick($locWeights);
             $s = $this->pick($synWeights);
 
@@ -114,9 +116,37 @@ class DemoSeeder extends Seeder
         }
 
         app(AlertDetector::class)->sync();
+
+        // Le foyer de Yamoussoukro est validé pour montrer une alerte rouge
+        // sur la carte ; Abobo reste en attente pour la démonstration P-O5.
+        $supervisor = User::where('email', 'superviseur@demo.local')->first();
+        $validated = Alert::where('locality_id', $loc['Yamoussoukro'])
+            ->where('syndrome_id', $syn['diarrhee_aigue'])
+            ->first();
+
+        if ($supervisor && $validated) {
+            $validated->update([
+                'status' => 'validee',
+                'decided_by' => $supervisor->id,
+                'decided_at' => now()->subHours(6),
+            ]);
+
+            AlertEvent::create([
+                'alert_id' => $validated->id,
+                'user_id' => $supervisor->id,
+                'from_status' => 'detectee',
+                'to_status' => 'validee',
+                'comment' => 'Foyer confirmé par le superviseur pour la démonstration.',
+                'snapshot' => [
+                    'recent_cases' => $validated->recent_cases,
+                    'ref_mean' => $validated->ref_mean,
+                    'threshold' => $validated->threshold,
+                ],
+            ]);
+        }
     }
 
-    private function makeRow(int $locId, int $synId, int $daysAgo, ?int $ascId): array
+    private function makeRow(int $locId, int $synId, int $daysAgo, ?int $ascId, ?string $level = null): array
     {
         $reported = now()->subDays($daysAgo)->toDateString();
         $delay = mt_rand(0, 3);
@@ -127,9 +157,13 @@ class DemoSeeder extends Seeder
         $house = $houses[mt_rand(0, 6)];
 
         $allSigns = array_keys(config('sentinelle.signs', []));
-        $signs = array_values(array_filter($allSigns, fn () => mt_rand(1, 100) <= 10));
+        $signs = $level === 'faible'
+            ? []
+            : array_values(array_filter($allSigns, fn () => mt_rand(1, 100) <= 10));
 
-        $level = app(VigilanceClassifier::class)->classify($signs, $house, $age, $delay)['level'];
+        // Le bruit de fond reste en vigilance faible ; les foyers injectés
+        // portent les niveaux élevés ou modérés utiles à la démonstration.
+        $level = $level ?: 'faible';
         $isAsc = mt_rand(1, 100) <= 40;
 
         return [

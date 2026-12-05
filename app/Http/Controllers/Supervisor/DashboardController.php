@@ -7,6 +7,7 @@ use App\Models\Alert;
 use App\Models\Locality;
 use App\Models\Report;
 use App\Models\Syndrome;
+use App\Services\DistrictReportService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
@@ -15,13 +16,28 @@ use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(DistrictReportService $reportService): View
     {
         $localities = Locality::where('is_active', true)->orderBy('name')->get();
         $syndromes = Syndrome::where('is_active', true)->orderBy('label')->get();
         $pendingAlertsCount = Alert::where('status', 'detectee')->count();
+        $mapData = $reportService->map();
+        $reportPeriod = $reportService->period();
 
-        return view('supervisor.dashboard', compact('localities', 'syndromes', 'pendingAlertsCount'));
+        return view('supervisor.dashboard', compact(
+            'localities',
+            'syndromes',
+            'pendingAlertsCount',
+            'mapData',
+            'reportPeriod'
+        ));
+    }
+
+    public function map(Request $request, DistrictReportService $reportService): JsonResponse
+    {
+        $syndromeId = $request->filled('syndrome') ? (int) $request->query('syndrome') : null;
+
+        return response()->json($reportService->map($syndromeId));
     }
 
     public function summary(Request $request): JsonResponse

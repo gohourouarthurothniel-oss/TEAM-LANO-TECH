@@ -3,6 +3,7 @@
 use App\Http\Controllers\Supervisor\AlertController;
 use App\Http\Controllers\Supervisor\DashboardController;
 use App\Http\Controllers\Supervisor\MessageController;
+use App\Http\Controllers\Supervisor\ReportController;
 use App\Http\Controllers\Supervisor\SettingsController;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +13,10 @@ Route::middleware(['auth', 'role:superviseur'])->prefix('superviseur')->name('su
     Route::get('/api/summary', [DashboardController::class, 'summary'])->name('api.summary');
     Route::get('/api/series', [DashboardController::class, 'series'])->name('api.series');
     Route::get('/api/latest', [DashboardController::class, 'latest'])->name('api.latest');
+    Route::get('/api/map', [DashboardController::class, 'map'])->name('api.map');
+
+    Route::get('/rapport-hebdomadaire.csv', [ReportController::class, 'csv'])->name('report.csv');
+    Route::get('/rapport-hebdomadaire', [ReportController::class, 'print'])->name('report.print');
 
     Route::get('/alertes', [AlertController::class, 'index'])->name('alerts.index');
     Route::get('/alertes/{alert}', [AlertController::class, 'show'])->name('alerts.show');

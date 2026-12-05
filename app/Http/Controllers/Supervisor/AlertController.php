@@ -29,7 +29,12 @@ class AlertController extends Controller
             ->limit(30)
             ->get();
 
-        return view('supervisor.alerts', compact('alerts', 'recentEvents', 'status'));
+        $counts = Alert::selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+        $counts['all'] = (int) $counts->sum();
+
+        return view('supervisor.alerts', compact('alerts', 'recentEvents', 'status', 'counts'));
     }
 
     public function show(Alert $alert): View

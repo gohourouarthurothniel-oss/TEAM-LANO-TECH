@@ -15,7 +15,16 @@ class FeedController extends Controller
     public function index(Request $request): View
     {
         $localities = Locality::where('is_active', true)->orderBy('name')->get();
-        $selectedLocalityId = (int) ($request->query('locality') ?: ($localities->first()->id ?? 0));
+
+        $selectedLocalityId = (int) $request->query('locality', 0);
+        if ($selectedLocalityId <= 0 || !$localities->contains('id', $selectedLocalityId)) {
+            $selectedLocalityId = (int) (
+                $localities->firstWhere('name', 'Yamoussoukro')?->id
+                ?? $localities->first()?->id
+                ?? 0
+            );
+        }
+
         $messages = $this->buildFeedForLocality($selectedLocalityId);
 
         return view('citizen.feed', compact('localities', 'selectedLocalityId', 'messages'));

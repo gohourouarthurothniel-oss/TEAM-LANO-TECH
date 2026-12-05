@@ -16,7 +16,7 @@ class DecisionRequest extends FormRequest
     {
         return [
             'action'  => ['required', 'string', Rule::in(['valider', 'rejeter', 'cloturer'])],
-            'comment' => ['required', 'string', 'min:3', 'max:1000'],
+            'comment' => ['required', 'string', 'min:5', 'max:1000'],
         ];
     }
 }

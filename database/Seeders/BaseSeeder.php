@@ -66,23 +66,23 @@ class BaseSeeder extends Seeder
 
         $users = [
             [
-                'name'        => 'Kouassi Yao (ASC Yamoussoukro)',
+                'name'        => 'Awa Cissé',
                 'email'       => 'asc@demo.local',
-                'password'    => Hash::make('Demo2026!'),
+                'password'    => Hash::make('Demo2026'),
                 'role'        => 'asc',
                 'locality_id' => $yakroId,
             ],
             [
-                'name'        => 'Dr. Konan Aya (Superviseur District)',
+                'name'        => 'Aïcha Koné',
                 'email'       => 'superviseur@demo.local',
-                'password'    => Hash::make('Demo2026!'),
+                'password'    => Hash::make('Demo2026'),
                 'role'        => 'superviseur',
                 'locality_id' => null,
             ],
             [
-                'name'        => 'Administrateur Système',
+                'name'        => 'Moussa Traoré',
                 'email'       => 'admin@demo.local',
-                'password'    => Hash::make('Demo2026!'),
+                'password'    => Hash::make('Demo2026'),
                 'role'        => 'admin',
                 'locality_id' => null,
             ],
