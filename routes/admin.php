@@ -1,8 +1,7 @@
 <?php
-
 use App\Http\Controllers\Admin\LocalityController;
 use App\Http\Controllers\Admin\SyndromeController;
-use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Supervisor\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
