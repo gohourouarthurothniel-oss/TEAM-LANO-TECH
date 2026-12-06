@@ -28,11 +28,12 @@
         array_keys($signs)
     ));
     $emergency = config('sentinelle.emergency_number', '185');
+    $syndromesLabel = $report->syndromes->isNotEmpty()
+        ? $report->syndromes->pluck('label')->join(', ')
+        : ($report->syndrome?->label ?? 'Symptômes signalés');
 @endphp
 
 @section('content')
-    @include('partials.notice', ['width' => 'narrow'])
-    @include('partials.page-audio-button')
 
     <header class="appbar">
         <div class="appbar-inner narrow">
@@ -58,7 +59,7 @@
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="pill {{ $meta['pill'] }}">{{ $meta['label'] }}</span>
                     <span class="meta">
-                        <span>{{ $report->syndrome?->label }}</span>
+                        <span>{{ $syndromesLabel }}</span>
                         · {{ $report->locality?->name }}
                     </span>
                 </div>
@@ -81,7 +82,7 @@
                     </p>
                     <a href="tel:{{ $emergency }}" class="btn btn-danger-outline btn-block mt-3 bg-white">
                         <x-icon name="phone" />
-                        <span>Appeler les secours</span>
+                        <span>Appeler les secours (SAMU — {{ $emergency }})</span>
                     </a>
                 </section>
             @endif
@@ -128,6 +129,3 @@
     </main>
 @endsection
 
-@push('scripts')
-    <script src="{{ asset('static/js/audio-reader.js') }}" defer></script>
-@endpush

@@ -14,11 +14,13 @@ Route::middleware(['auth', 'role:superviseur'])->prefix('superviseur')->name('su
     Route::get('/api/series', [DashboardController::class, 'series'])->name('api.series');
     Route::get('/api/latest', [DashboardController::class, 'latest'])->name('api.latest');
     Route::get('/api/map', [DashboardController::class, 'map'])->name('api.map');
+    Route::get('/live-data', [DashboardController::class, 'liveData'])->name('api.live');
 
     Route::get('/rapport-hebdomadaire.csv', [ReportController::class, 'csv'])->name('report.csv');
     Route::get('/rapport-hebdomadaire', [ReportController::class, 'print'])->name('report.print');
 
     Route::get('/alertes', [AlertController::class, 'index'])->name('alerts.index');
+    Route::get('/alertes/live-data', [AlertController::class, 'liveData'])->name('alerts.live');
     Route::get('/alertes/{alert}', [AlertController::class, 'show'])->name('alerts.show');
     Route::post('/alertes/{alert}/decision', [AlertController::class, 'decide'])->name('alerts.decide');
 

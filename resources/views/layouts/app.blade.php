@@ -11,39 +11,37 @@
 
     $role = $routeRole;
 
-    $proUrl = $user
-        ? match ($user->role) {
-            'superviseur' => route('supervisor.dashboard'),
-            'asc' => route('asc.report.create'),
-            'admin' => route('admin.users.index'),
-            default => route('login'),
+    $alertBadge = 0;
+    if ($user) {
+        if ($user->role === 'superviseur') {
+            $alertBadge = \App\Models\Alert::where('status', 'detectee')->count();
+        } elseif ($user->role === 'asc' && $user->locality_id) {
+            $alertBadge = \App\Models\Alert::where('locality_id', $user->locality_id)
+                ->where('status', 'validee')
+                ->count();
         }
-        : route('login');
-    $proLabel = $user ? 'Mon espace' : 'Espace pro';
+    }
 
     $nav = match ($role) {
         'superviseur' => [
             ['label' => 'Tableau de bord', 'url' => route('supervisor.dashboard'), 'icon' => 'chart', 'active' => request()->routeIs('supervisor.dashboard')],
-            ['label' => 'Alertes', 'url' => route('supervisor.alerts.index'), 'icon' => 'alert', 'active' => request()->routeIs('supervisor.alerts.*')],
+            ['label' => 'Alertes', 'url' => route('supervisor.alerts.index'), 'icon' => 'alert', 'active' => request()->routeIs('supervisor.alerts.*'), 'badge' => $alertBadge, 'badge_key' => 'alerts'],
             ['label' => 'Messages', 'url' => route('supervisor.messages.index'), 'icon' => 'message', 'active' => request()->routeIs('supervisor.messages.*')],
             ['label' => 'Paramètres', 'url' => route('supervisor.settings.edit'), 'icon' => 'settings', 'active' => request()->routeIs('supervisor.settings.*')],
         ],
         'asc' => [
             ['label' => 'Signaler', 'url' => route('asc.report.create'), 'icon' => 'plus', 'active' => request()->routeIs('asc.report.create'), 'raised' => true],
             ['label' => 'Mes signalements', 'url' => route('asc.reports.index'), 'icon' => 'file', 'active' => request()->routeIs('asc.reports.*')],
-            ['label' => 'Déconnexion', 'url' => route('logout'), 'icon' => 'logout', 'active' => false, 'post' => true],
         ],
         'admin' => [
             ['label' => 'Comptes', 'url' => route('admin.users.index'), 'icon' => 'users', 'active' => request()->routeIs('admin.users.*')],
             ['label' => 'Référentiels', 'url' => route('admin.localities.index'), 'icon' => 'layers', 'active' => request()->routeIs('admin.localities.*') || request()->routeIs('admin.syndromes.*')],
-            ['label' => 'Déconnexion', 'url' => route('logout'), 'icon' => 'logout', 'active' => false, 'post' => true],
         ],
         default => [
             ['label' => 'Accueil', 'url' => route('citizen.home'), 'icon' => 'home', 'active' => request()->routeIs('citizen.home')],
             ['label' => 'Prévention', 'url' => route('citizen.feed'), 'icon' => 'megaphone', 'active' => request()->routeIs('citizen.feed')],
             ['label' => 'Signaler', 'url' => route('citizen.report.create'), 'icon' => 'plus', 'active' => request()->routeIs('citizen.report.create'), 'raised' => true],
             ['label' => 'Règles', 'url' => route('citizen.rules'), 'icon' => 'book', 'active' => request()->routeIs('citizen.rules')],
-            ['label' => $proLabel, 'url' => $proUrl, 'icon' => 'user', 'active' => false],
         ],
     };
 
@@ -77,9 +75,6 @@
     <meta name="theme-color" content="#0F5F5C">
     <title>@yield('title', 'Sentinelle Santé') · Sentinelle Santé</title>
     <link rel="icon" type="image/svg+xml" href="{{ asset('images/brand/logo-mark.svg') }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600&display=swap" rel="stylesheet">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @stack('head')
 </head>
@@ -95,7 +90,7 @@
             @yield('content')
         </div>
 
-        @include('partials.bottom-nav', ['role' => $role, 'nav' => $nav])
+        @include('partials.mobile-navigation', ['user' => $user, 'role' => $role, 'nav' => $nav, 'roleLabel' => $roleLabel, 'accountSubtitle' => $accountSubtitle, 'brandUrl' => $brandUrl])
     </div>
 
     @include('partials.flash')

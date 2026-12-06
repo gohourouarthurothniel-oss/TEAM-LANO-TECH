@@ -10,9 +10,10 @@ class ExampleTest extends TestCase
     {
         $this->withoutVite();
 
-        $response = $this->get('/login');
+        $response = $this->get('/pro/login');
 
         $response->assertOk();
         $response->assertSee('Espace professionnel');
+        $response->assertSee('admin@sentinelle-sante.ci');
     }
 }

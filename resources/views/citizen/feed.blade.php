@@ -8,8 +8,6 @@
 @endphp
 
 @section('content')
-    @include('partials.notice', ['width' => 'wide'])
-    @include('partials.page-audio-button')
 
     <header class="appbar">
         <div class="appbar-inner">
@@ -113,6 +111,3 @@
     </main>
 @endsection
 
-@push('scripts')
-    <script src="{{ asset('static/js/audio-reader.js') }}" defer></script>
-@endpush

@@ -11,7 +11,6 @@
 @endphp
 
 @section('content')
-    @include('partials.notice', ['width' => 'wide'])
 
     <header class="appbar">
         <div class="appbar-inner">

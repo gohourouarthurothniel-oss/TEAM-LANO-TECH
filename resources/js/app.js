@@ -372,6 +372,88 @@ function initAutoSubmit() {
     });
 }
 
+function initChipRadios() {
+    $$('.chip input[type="radio"]').forEach((input) => {
+        const label = input.closest('label');
+        if (!label) return;
+
+        // Sur mobile, le focus du radio sr-only provoque un saut de page qui
+        // coupe la section suivante (ex. « Sexe »). On active le choix sans
+        // déplacer le scroll.
+        label.addEventListener('click', (event) => {
+            event.preventDefault();
+
+            if (!input.checked) {
+                input.checked = true;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
+            input.focus({ preventScroll: true });
+        });
+    });
+}
+
+function initSyndromeSelection() {
+    $$('form[data-syndrome-form]').forEach((form) => {
+        const boxes = $$('input[name="syndromes[]"]', form);
+        if (!boxes.length) return;
+
+        const feverOnly = boxes.find((box) => box.dataset.code === 'fievre_seule');
+        const error = $('[data-syndrome-error]', form);
+
+        const hideError = () => {
+            if (error) error.hidden = true;
+        };
+
+        boxes.forEach((box) => {
+            box.addEventListener('change', () => {
+                if (box.checked) {
+                    if (box === feverOnly) {
+                        boxes.forEach((other) => {
+                            if (other !== box) other.checked = false;
+                        });
+                    } else if (feverOnly?.checked) {
+                        feverOnly.checked = false;
+                    }
+                }
+
+                if (boxes.some((item) => item.checked)) {
+                    hideError();
+                }
+            });
+        });
+
+        form.addEventListener('submit', (event) => {
+            if (boxes.some((box) => box.checked)) {
+                hideError();
+                return;
+            }
+
+            event.preventDefault();
+            if (error) {
+                error.hidden = false;
+                error.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        });
+    });
+}
+
+function initSignToggles() {
+    $$('[data-sign-toggle]').forEach((toggle) => {
+        const input = $('input[type="checkbox"]', toggle);
+
+        if (!input) return;
+
+        const sync = () => {
+            toggle.classList.toggle('is-yes', input.checked);
+            toggle.classList.toggle('is-no', !input.checked);
+        };
+
+        sync();
+        input.addEventListener('change', sync);
+    });
+}
+
 function initPasswordToggles() {
     $$('[data-toggle-password]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -392,7 +474,7 @@ function initDemoLogin() {
             const password = $('#loginPassword');
             if (!email || !password) return;
             email.value = button.dataset.demoEmail;
-            password.value = button.dataset.demoPassword || 'Demo2026';
+            password.value = button.dataset.demoPassword || '';
             email.dispatchEvent(new Event('input', { bubbles: true }));
             password.dispatchEvent(new Event('input', { bubbles: true }));
             email.focus();
@@ -527,18 +609,17 @@ function initDashboard() {
     const root = document.getElementById('dashboard-root');
     if (!root) return;
 
-    const urls = {
-        summary: root.dataset.summaryUrl,
-        series: root.dataset.seriesUrl,
-        latest: root.dataset.latestUrl,
-    };
+    const liveUrl = root.dataset.liveUrl;
+    if (!liveUrl) return;
 
     const syndrome = document.getElementById('dash-syndrome');
     const locality = document.getElementById('dash-locality');
     const period = document.getElementById('dash-period');
+    const mapSyndrome = document.getElementById('map-syndrome');
     const status = document.getElementById('dashboard-status');
     const latestBody = document.getElementById('latest-reports');
     const totalEl = document.getElementById('kpi-total');
+    const alertsEl = document.getElementById('kpi-alerts');
     const heroLocality = document.getElementById('hero-top-locality');
     const heroTotal = document.getElementById('hero-top-total');
     const heroWindow = document.getElementById('hero-window');
@@ -549,6 +630,8 @@ function initDashboard() {
     let lineChart = null;
     let chartLib = null;
     let timer = null;
+    let interval = null;
+    let requestSeq = 0;
 
     const setStatus = (message, isError = false) => {
         if (!status) return;
@@ -558,22 +641,20 @@ function initDashboard() {
         status.classList.toggle('text-muted', !isError);
     };
 
-    const range = () => {
-        const days = Number(period?.value || 30);
-        const to = new Date();
-        const from = new Date();
-        from.setDate(to.getDate() - (days - 1));
-        const iso = (date) => date.toISOString().slice(0, 10);
-        return { from: iso(from), to: iso(to), days };
+    const updateSidebarBadge = (count) => {
+        const value = Number(count) || 0;
+
+        $$('[data-alert-badge]').forEach((badge) => {
+            badge.textContent = value;
+            badge.classList.toggle('is-hidden', value <= 0);
+        });
     };
 
     const query = () => {
         const params = new URLSearchParams();
-        const { from, to } = range();
-        params.set('from', from);
-        params.set('to', to);
+        params.set('period', period?.value || '30');
         if (syndrome?.value) params.set('syndrome', syndrome.value);
-        if (locality?.value) params.set('locality', locality.value);
+        if (locality?.value) params.set('locality_id', locality.value);
         return params;
     };
 
@@ -581,6 +662,7 @@ function initDashboard() {
         const response = await fetch(`${url}?${params.toString()}`, {
             headers: { Accept: 'application/json' },
             credentials: 'same-origin',
+            cache: 'no-store',
         });
         if (!response.ok) throw new Error(`Erreur ${response.status}`);
         return response.json();
@@ -633,110 +715,151 @@ function initDashboard() {
         });
     };
 
-    const renderCharts = async (summary, series) => {
+    const renderCharts = async (charts) => {
         if (!barCanvas || !lineCanvas) return;
         const Chart = await loadChartLib();
 
-        if (barChart) barChart.destroy();
-        if (lineChart) lineChart.destroy();
+        const rows = charts.by_locality || [];
+        const labels = rows.map((row) => row.locality);
+        const values = rows.map((row) => row.total);
+        const colors = rows.map((_, index) => (index === 0 ? '#F77F00' : '#0F5F5C'));
+        const barThickness = rows.length > 16 ? undefined : 16;
 
-        const rows = (summary.by_locality || []).slice(0, 8);
-        barChart = new Chart(barCanvas, {
-            type: 'bar',
-            data: {
-                labels: rows.map((row) => row.locality),
-                datasets: [{
-                    label: 'Signalements',
-                    data: rows.map((row) => row.total),
-                    backgroundColor: rows.map((_, index) => (index === 0 ? '#F77F00' : '#0F5F5C')),
-                    borderRadius: 6,
-                    barThickness: 16,
-                }],
-            },
-            options: {
-                indexAxis: 'y',
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 300 },
-                plugins: { legend: { display: false } },
-                scales: {
-                    x: { beginAtZero: true, grid: { color: '#EEF2F1' }, ticks: { precision: 0 } },
-                    y: { grid: { display: false } },
+        if (barChart) {
+            barChart.data.labels = labels;
+            barChart.data.datasets[0].data = values;
+            barChart.data.datasets[0].backgroundColor = colors;
+            barChart.data.datasets[0].barThickness = barThickness;
+            barChart.update('none');
+        } else {
+            barChart = new Chart(barCanvas, {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Signalements',
+                        data: values,
+                        backgroundColor: colors,
+                        borderRadius: 6,
+                        barThickness,
+                    }],
                 },
-            },
-        });
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 300 },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { beginAtZero: true, grid: { color: '#EEF2F1' }, ticks: { precision: 0 } },
+                        y: { grid: { display: false } },
+                    },
+                },
+            });
+        }
 
-        const labels = (series.labels || []).map((label) => {
+        const series = charts.by_day || {};
+        const dayLabels = (series.labels || []).map((label) => {
             const parts = label.split('-');
             return parts.length === 3 ? `${parts[2]}/${parts[1]}` : label;
         });
+        const dayValues = series.values || [];
 
-        lineChart = new Chart(lineCanvas, {
-            type: 'line',
-            data: {
-                labels,
-                datasets: [{
-                    label: 'Signalements',
-                    data: series.values || [],
-                    borderColor: '#0F5F5C',
-                    backgroundColor: 'rgba(15, 95, 92, 0.10)',
-                    fill: true,
-                    borderWidth: 2,
-                    pointRadius: 2,
-                    pointBackgroundColor: '#0F5F5C',
-                    tension: 0.3,
-                }],
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 300 },
-                plugins: { legend: { display: false } },
-                scales: {
-                    x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } },
-                    y: { beginAtZero: true, grid: { color: '#EEF2F1' }, ticks: { precision: 0 } },
+        if (lineChart) {
+            lineChart.data.labels = dayLabels;
+            lineChart.data.datasets[0].data = dayValues;
+            lineChart.update('none');
+        } else {
+            lineChart = new Chart(lineCanvas, {
+                type: 'line',
+                data: {
+                    labels: dayLabels,
+                    datasets: [{
+                        label: 'Signalements',
+                        data: dayValues,
+                        borderColor: '#0F5F5C',
+                        backgroundColor: 'rgba(15, 95, 92, 0.10)',
+                        fill: true,
+                        borderWidth: 2,
+                        pointRadius: 2,
+                        pointBackgroundColor: '#0F5F5C',
+                        tension: 0.3,
+                    }],
                 },
-            },
-        });
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: { duration: 300 },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { maxTicksLimit: 8 } },
+                        y: { beginAtZero: true, grid: { color: '#EEF2F1' }, ticks: { precision: 0 } },
+                    },
+                },
+            });
+        }
     };
 
-    const load = async () => {
-        setStatus('Chargement des indicateurs…');
-        root.setAttribute('aria-busy', 'true');
+    const applyLiveData = async (live) => {
+        const kpis = live.kpis || {};
+
+        if (totalEl) totalEl.textContent = nf.format(kpis.total || 0);
+        if (alertsEl) alertsEl.textContent = nf.format(kpis.pending_alerts || 0);
+        if (heroLocality) heroLocality.textContent = kpis.top?.locality || 'Aucune donnée';
+        if (heroTotal) heroTotal.textContent = nf.format(kpis.top?.total || 0);
+        if (heroWindow) heroWindow.textContent = `${kpis.period_days || period?.value || 30} derniers jours`;
+        updateSidebarBadge(live.badge);
+
+        renderLatest(live.latest || []);
+        window.SentinelleMap?.update(live.map || {});
+
+        await renderCharts(live.charts || {});
+    };
+
+    const load = async ({ silent = false } = {}) => {
+        const sequence = ++requestSeq;
+
+        if (!silent) {
+            setStatus('Chargement des indicateurs…');
+            root.setAttribute('aria-busy', 'true');
+        }
+
         try {
-            const params = query();
-            const [summary, series, latest] = await Promise.all([
-                getJson(urls.summary, params),
-                getJson(urls.series, params),
-                getJson(urls.latest, params),
-            ]);
-
-            if (totalEl) totalEl.textContent = nf.format(summary.total || 0);
-            if (heroLocality) heroLocality.textContent = summary.top?.locality || 'Aucune donnée';
-            if (heroTotal) heroTotal.textContent = nf.format(summary.top?.total || 0);
-            if (heroWindow) heroWindow.textContent = `${range().days} derniers jours`;
-
-            renderLatest(latest.reports || []);
-            await renderCharts(summary, series);
-            setStatus('');
+            const data = await getJson(liveUrl, query());
+            if (sequence !== requestSeq) return;
+            await applyLiveData(data);
+            if (!silent) setStatus('');
         } catch (error) {
             console.error(error);
-            setStatus('Impossible de charger les indicateurs. Réessayez.', true);
+            if (!silent && sequence === requestSeq) {
+                setStatus('Impossible de charger les indicateurs. Réessayez.', true);
+            }
         } finally {
-            root.removeAttribute('aria-busy');
+            if (!silent) root.removeAttribute('aria-busy');
         }
     };
 
     const schedule = () => {
         window.clearTimeout(timer);
-        timer = window.setTimeout(load, 180);
+        timer = window.setTimeout(() => load(), 180);
     };
 
-    [syndrome, locality, period].forEach((control) => {
-        control?.addEventListener('change', schedule);
+    const startPolling = () => {
+        window.clearInterval(interval);
+        interval = window.setInterval(() => load({ silent: true }), 5000);
+    };
+
+    syndrome?.addEventListener('change', () => {
+        if (mapSyndrome && mapSyndrome.value !== syndrome.value) {
+            mapSyndrome.value = syndrome.value;
+        }
+        schedule();
     });
 
-    load();
+    locality?.addEventListener('change', schedule);
+    period?.addEventListener('change', schedule);
+
+    load().finally(startPolling);
 }
 
 function initAlertMap() {
@@ -818,7 +941,6 @@ function initAlertMap() {
     const districtLayers = new Map();
     let selectedDistrict = null;
     let selectedLocality = null;
-    let loading = false;
 
     const emptyDistrict = (key) => ({
         key,
@@ -1087,6 +1209,7 @@ function initAlertMap() {
         data = next;
         dataEl.textContent = JSON.stringify(data);
         refreshDistrictStyles();
+        renderLocalityMarkers();
 
         if (selectedLocality !== null) {
             const locality = localityFor(selectedLocality);
@@ -1106,34 +1229,6 @@ function initAlertMap() {
 
         if (selectedDistrict) {
             openDistrictTooltip(selectedDistrict);
-        }
-    };
-
-    const loadMap = async () => {
-        if (loading) return;
-        loading = true;
-        root.setAttribute('aria-busy', 'true');
-        setStatus('Chargement de la carte…');
-
-        try {
-            const url = new URL(root.dataset.mapUrl, window.location.origin);
-            const syndrome = syndromeSelect?.value || '';
-            if (syndrome) url.searchParams.set('syndrome', syndrome);
-
-            const response = await fetch(url.toString(), {
-                headers: { Accept: 'application/json' },
-                credentials: 'same-origin',
-            });
-
-            if (!response.ok) throw new Error(`Erreur ${response.status}`);
-            applyData(await response.json());
-            setStatus('');
-        } catch (error) {
-            console.error(error);
-            setStatus('Impossible de charger la carte. Réessayez.', true);
-        } finally {
-            loading = false;
-            root.removeAttribute('aria-busy');
         }
     };
 
@@ -1176,26 +1271,38 @@ function initAlertMap() {
         });
     };
 
-    const addCityMarkers = () => {
-        const offsets = {
-            Man: [4, 0],
-            Abengourou: [8, 8],
-        };
+    let localityLayer = null;
 
-        (data.cities || []).forEach((city) => {
-            const [dx, dy] = offsets[city.name] || [0, 0];
+    const renderLocalityMarkers = () => {
+        if (!map) return;
 
-            L.marker([city.latitude, city.longitude], {
+        if (localityLayer) {
+            map.removeLayer(localityLayer);
+        }
+
+        localityLayer = L.layerGroup().addTo(map);
+
+        (data.localities || []).forEach((locality) => {
+            const latitude = Number(locality.latitude);
+            const longitude = Number(locality.longitude);
+
+            if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+                return;
+            }
+
+            const color = statusColors[locality.level] || statusColors.green;
+
+            L.marker([latitude, longitude], {
                 icon: L.divIcon({
                     className: 'civ-city-marker',
-                    html: `<span class="civ-city-inner" style="--city-dx:${dx}px;--city-dy:${dy}px"><span class="civ-city-dot"></span><span class="civ-city-name">${esc(city.name)}</span></span>`,
+                    html: `<span class="civ-city-inner"><span class="civ-city-dot" style="background-color:${color}"></span><span class="civ-city-name">${esc(locality.name)}</span></span>`,
                     iconSize: [0, 0],
                     iconAnchor: [0, 0],
                 }),
                 interactive: false,
                 keyboard: false,
                 pane: 'cityLabels',
-            }).addTo(map);
+            }).addTo(localityLayer);
         });
     };
 
@@ -1296,7 +1403,6 @@ function initAlertMap() {
             .then((geojson) => {
                 geoLayer.addData(geojson);
                 addDistrictLabels();
-                addCityMarkers();
                 enableDistrictKeyboard();
                 fitCountry();
                 applyData(data);
@@ -1355,9 +1461,779 @@ function initAlertMap() {
         window.Sentinelle?.toast(`Tableau filtré sur ${locality.name}.`, { duration: 2500 });
     };
 
-    syndromeSelect?.addEventListener('change', loadMap);
+    syndromeSelect?.addEventListener('change', () => {
+        const dashboardSyndrome = document.getElementById('dash-syndrome');
+        if (dashboardSyndrome && dashboardSyndrome.value !== syndromeSelect.value) {
+            dashboardSyndrome.value = syndromeSelect.value;
+            dashboardSyndrome.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    });
 
     initMap();
+
+    return { update: applyData, setStatus };
+}
+
+function initAlertsPage() {
+    const root = document.getElementById('alerts-root');
+    if (!root) return;
+
+    const liveUrl = root.dataset.liveUrl;
+    const decideTemplate = root.dataset.decideUrlTemplate;
+    const csrf = root.dataset.csrf || csrfToken();
+    const list = document.getElementById('alerts-list');
+    const history = document.getElementById('alerts-history');
+    const statusEl = document.getElementById('alerts-live-status');
+    const localitySelect = document.getElementById('alerts-locality');
+    const syndromeSelect = document.getElementById('alerts-syndrome');
+    const statusLinks = $$('[data-alert-status]', root);
+    const dialog = document.getElementById('alert-action-dialog');
+    const form = document.getElementById('alert-action-form');
+    const actionInput = document.getElementById('alert-action-kind');
+    const comment = document.getElementById('alert-action-comment');
+    const errorEl = document.getElementById('alert-action-error');
+    const summary = document.getElementById('alert-action-summary');
+    const justification = document.getElementById('alert-action-justification');
+    const actionButtons = $$('[data-alert-action]', dialog);
+    const badgeEls = $$('[data-alert-badge]');
+
+    if (!liveUrl || !decideTemplate || !list || !history) return;
+
+    let statusFilter = root.dataset.status || '';
+    let localityFilter = localitySelect?.value || '';
+    let syndromeFilter = syndromeSelect?.value || '';
+    let currentData = null;
+    let pendingData = null;
+    let requestSeq = 0;
+    let dialogLoading = false;
+    let lastSignature = '';
+
+    const statusMeta = {
+        detectee: { label: 'En attente', pill: 'pill-amber' },
+        validee: { label: 'Validée', pill: 'pill-danger' },
+        rejetee: { label: 'Rejetée', pill: 'pill-muted' },
+        cloturee: { label: 'Clôturée', pill: 'pill-success' },
+        obsolete: { label: 'Obsolète', pill: 'pill-muted' },
+    };
+
+    const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+    }[char]));
+
+    const fmt = (value) => {
+        const number = Number(value);
+        return Number.isFinite(number) ? nf.format(number) : '—';
+    };
+
+    const fmtDecimal = (value) => {
+        const number = Number(value);
+        return Number.isFinite(number)
+            ? new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(number)
+            : '—';
+    };
+
+    const setLiveStatus = (message, isError = false) => {
+        if (!statusEl) return;
+        statusEl.textContent = message || '';
+        statusEl.hidden = !message;
+        statusEl.classList.toggle('text-danger', isError);
+        statusEl.classList.toggle('text-muted', !isError);
+    };
+
+    // Affiche un horodatage uniquement lorsque les données changent : le
+    // superviseur voit que la page est réellement synchronisée, sans annonce
+    // toutes les 5 secondes pour les lecteurs d'écran.
+    const markUpdated = (data) => {
+        const signature = JSON.stringify({
+            counts: data.counts,
+            alerts: (data.alerts || []).map((alert) => [alert.id, alert.status, alert.recent_cases, alert.decided_at]),
+            events: (data.events || []).map((event) => event.id),
+        });
+
+        if (signature === lastSignature && !statusEl?.classList.contains('text-danger')) {
+            return;
+        }
+
+        lastSignature = signature;
+        const time = new Intl.DateTimeFormat('fr-FR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+        }).format(new Date());
+        setLiveStatus(`Mis à jour à ${time}`);
+    };
+
+    const updateBadge = (count) => {
+        const value = Number(count) || 0;
+        badgeEls.forEach((badge) => {
+            badge.textContent = value;
+            badge.classList.toggle('is-hidden', value <= 0);
+        });
+    };
+
+    const syncChips = () => {
+        $$('[data-alert-status]', root).forEach((chip) => {
+            const active = (chip.dataset.alertStatus || '') === statusFilter;
+            chip.classList.toggle('is-active', active);
+            if (active) {
+                chip.setAttribute('aria-current', 'page');
+            } else {
+                chip.removeAttribute('aria-current');
+            }
+        });
+    };
+
+    const isEditing = () => {
+        if (dialog?.open) return true;
+
+        const active = document.activeElement;
+        if (!active) return false;
+        if (active.isContentEditable) return true;
+
+        if (active.tagName === 'TEXTAREA') return true;
+        if (active.tagName === 'INPUT') return active.type !== 'hidden';
+        if (active.tagName === 'SELECT') return !active.matches('[data-alert-filter]');
+
+        return false;
+    };
+
+    const query = () => {
+        const params = new URLSearchParams();
+        if (statusFilter) params.set('status', statusFilter);
+        if (localityFilter) params.set('locality_id', localityFilter);
+        if (syndromeFilter) params.set('syndrome_id', syndromeFilter);
+        return params;
+    };
+
+    const pill = (status) => {
+        const meta = statusMeta[status] || { label: status, pill: 'pill-muted' };
+        return `<span class="pill ${meta.pill}">${esc(meta.label)}</span>`;
+    };
+
+    const renderAlertCard = (alert) => {
+        const article = document.createElement('article');
+        article.className = 'card';
+
+        const formula = `${fmt(alert.recent_cases)} cas sur ${alert.window_days} jours ≥ max(${fmt(alert.min_cases)} ; ${fmtDecimal(alert.multiplier)} × ${fmtDecimal(alert.ref_mean)}) = ${fmt(alert.threshold)}`;
+        const params = `Référence ${alert.ref_weeks} semaines · seuil minimum ${fmt(alert.min_cases)} · multiplicateur ${fmtDecimal(alert.multiplier)}`;
+
+        const actions = [`<a href="${esc(alert.alert_url)}" class="btn btn-neutral btn-sm">Voir le détail</a>`];
+
+        if (alert.status === 'detectee') {
+            actions.push(`<button type="button" class="btn btn-primary btn-sm" data-alert-treat="${alert.id}"><svg class="icon size-4" aria-hidden="true"><use href="#i-alert"></use></svg>Traiter l’alerte</button>`);
+        } else if (alert.status === 'validee') {
+            if (alert.message_url) {
+                actions.push(`<a href="${esc(alert.message_url)}" class="btn btn-primary btn-sm"><svg class="icon size-4" aria-hidden="true"><use href="#i-send"></use></svg>Publier un message de prévention pour cette zone</a>`);
+            }
+            actions.push(`<button type="button" class="btn btn-outline btn-sm" data-alert-treat="${alert.id}">Clôturer</button>`);
+        }
+
+        article.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                ${pill(alert.status)}
+                <span class="meta">${alert.decided_at ? `Décision du ${esc(alert.decided_at)}` : `Détectée le ${esc(alert.detected_at || '—')}`}</span>
+            </div>
+            <div class="mt-2">
+                <h2 class="text-base font-semibold leading-6">
+                    <a href="${esc(alert.alert_url)}" class="hover:text-teal">${esc(alert.syndrome || 'Syndrome inconnu')} · ${esc(alert.locality || 'Localité inconnue')}</a>
+                </h2>
+                <p class="mt-1 text-sm leading-5 text-muted"><strong class="text-teal-ink">${esc(formula)}</strong></p>
+                <p class="meta mt-1">${esc(params)}</p>
+                ${alert.decider ? `<p class="meta mt-1">Décision de ${esc(alert.decider)}</p>` : ''}
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">${actions.join('')}</div>`;
+
+        return article;
+    };
+
+    const renderEvent = (event) => {
+        const item = document.createElement('div');
+        item.className = 'timeline-item';
+        const transition = event.from_status
+            ? `<p class="meta mt-0.5">${esc(event.from_label)} → ${esc(event.to_label)}</p>`
+            : '';
+        const comment = event.comment
+            ? `<p class="mt-1 line-clamp-2 text-xs leading-5 text-muted">${esc(event.comment)}</p>`
+            : '';
+
+        item.innerHTML = `
+            <div class="flex flex-wrap items-center gap-2">
+                ${pill(event.to_status)}
+                <span class="meta">${esc(event.created_at || '')}</span>
+            </div>
+            <p class="mt-1 text-sm font-semibold leading-5">${esc(event.syndrome || 'Syndrome inconnu')} · ${esc(event.locality || 'Localité inconnue')}</p>
+            ${transition}
+            ${comment}
+            <p class="meta mt-1">${esc(event.user || 'Système')}</p>`;
+
+        return item;
+    };
+
+    const applyData = (data) => {
+        currentData = data;
+        updateBadge(data.badge);
+        syncChips();
+
+        Object.entries(data.counts || {}).forEach(([key, value]) => {
+            $$(`[data-alert-count="${CSS.escape(key)}"]`, root).forEach((element) => {
+                element.textContent = value;
+            });
+        });
+
+        list.innerHTML = '';
+        if (!data.alerts || data.alerts.length === 0) {
+            const pendingFilter = statusFilter === 'detectee';
+            const empty = document.createElement('div');
+            empty.className = 'empty-state';
+            empty.innerHTML = `
+                <span class="mx-auto grid size-12 place-items-center rounded-control bg-mint text-teal">
+                    <svg class="icon size-6" aria-hidden="true"><use href="#i-check-circle"></use></svg>
+                </span>
+                <p class="mt-3 font-semibold">${pendingFilter ? 'Aucune alerte en attente.' : 'Aucune alerte dans ce filtre.'}</p>
+                <p class="mt-1 text-sm leading-5 text-muted">${pendingFilter
+                    ? 'La règle P-O4 compte les cas sur J-7 → J-1, par localité et syndrome, avec un minimum de 5. Un signalement du jour (J0) entre dans la fenêtre le lendemain.'
+                    : 'Modifiez le filtre pour consulter les autres alertes.'}</p>
+                ${pendingFilter ? '<a href="/superviseur" class="btn btn-neutral btn-sm mt-3">Voir les derniers signalements</a>' : ''}`;
+            list.appendChild(empty);
+        } else {
+            data.alerts.forEach((alert) => list.appendChild(renderAlertCard(alert)));
+        }
+
+        history.innerHTML = '';
+        if (!data.events || data.events.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'text-sm text-muted';
+            empty.textContent = 'Aucune décision enregistrée.';
+            history.appendChild(empty);
+        } else {
+            data.events.forEach((event) => history.appendChild(renderEvent(event)));
+        }
+    };
+
+    const load = async ({ force = false } = {}) => {
+        const sequence = ++requestSeq;
+
+        try {
+            const response = await fetch(`${liveUrl}?${query().toString()}`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+
+            if (!response.ok) throw new Error(`Erreur ${response.status}`);
+            const data = await response.json();
+            if (sequence !== requestSeq) return;
+
+            updateBadge(data.badge);
+
+            // Protection de saisie : on ne remplace jamais le DOM pendant
+            // qu’une modale est ouverte ou qu’un champ est en cours d’édition.
+            if (!force && isEditing()) {
+                pendingData = data;
+                return;
+            }
+
+            applyData(data);
+            pendingData = null;
+            markUpdated(data);
+        } catch (error) {
+            console.error(error);
+            setLiveStatus('Impossible d’actualiser les alertes. Nouvelle tentative dans 5 s.', true);
+        }
+    };
+
+    const applyPending = () => {
+        if (pendingData && !isEditing()) {
+            markUpdated(pendingData);
+            applyData(pendingData);
+            pendingData = null;
+        }
+    };
+
+    const openDialog = (alertId) => {
+        const alert = (currentData?.alerts || []).find((item) => Number(item.id) === Number(alertId));
+
+        if (!alert || !dialog || !form) return;
+
+        form.action = decideTemplate.replace('__ID__', alert.id);
+        actionInput.value = alert.allowed_actions?.[0] || '';
+        comment.value = '';
+        comment.classList.remove('border-danger-line');
+        errorEl.hidden = true;
+        errorEl.textContent = '';
+        summary.textContent = `${alert.syndrome} · ${alert.locality}`;
+        justification.textContent = `${fmt(alert.recent_cases)} cas sur ${alert.window_days} jours ≥ max(${fmt(alert.min_cases)} ; ${fmtDecimal(alert.multiplier)} × ${fmtDecimal(alert.ref_mean)}) = ${fmt(alert.threshold)}`;
+
+        actionButtons.forEach((button) => {
+            button.hidden = !(alert.allowed_actions || []).includes(button.dataset.alertAction);
+        });
+
+        dialog.showModal();
+        window.setTimeout(() => comment.focus(), 60);
+    };
+
+    list.addEventListener('click', async (event) => {
+        const button = event.target.closest('[data-alert-treat]');
+        if (!button) return;
+
+        const alertId = button.dataset.alertTreat;
+        if (!currentData) {
+            await load({ force: true });
+        }
+        openDialog(alertId);
+    });
+
+    statusLinks.forEach((link) => {
+        link.addEventListener('click', (event) => {
+            event.preventDefault();
+            statusFilter = link.dataset.alertStatus || '';
+            syncChips();
+            load({ force: true });
+        });
+    });
+
+    [localitySelect, syndromeSelect].forEach((select) => {
+        select?.addEventListener('change', () => {
+            localityFilter = localitySelect?.value || '';
+            syndromeFilter = syndromeSelect?.value || '';
+            load({ force: true });
+        });
+    });
+
+    actionButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+            actionInput.value = button.dataset.alertAction;
+        });
+    });
+
+    document.addEventListener('focusout', () => {
+        window.setTimeout(applyPending, 180);
+    });
+
+    dialog?.addEventListener('close', () => {
+        if (pendingData && !isEditing()) {
+            markUpdated(pendingData);
+            applyData(pendingData);
+            pendingData = null;
+        }
+    });
+
+    form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (dialogLoading) return;
+
+        const commentValue = comment.value.trim();
+        if (commentValue.length < 5) {
+            errorEl.textContent = 'Le commentaire doit contenir au moins 5 caractères.';
+            errorEl.hidden = false;
+            comment.focus();
+            return;
+        }
+
+        const action = actionInput.value;
+        if (!action) {
+            errorEl.textContent = 'Aucune action sélectionnée.';
+            errorEl.hidden = false;
+            return;
+        }
+
+        dialogLoading = true;
+        errorEl.hidden = true;
+        actionButtons.forEach((button) => { button.disabled = true; });
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ action, comment: commentValue }),
+            });
+
+            const data = await response.json().catch(() => ({}));
+
+            if (!response.ok) {
+                errorEl.textContent = data.errors?.comment?.[0]
+                    || data.errors?.action?.[0]
+                    || data.message
+                    || 'La décision n’a pas pu être enregistrée.';
+                errorEl.hidden = false;
+                return;
+            }
+
+            updateBadge(data.badge);
+            dialog.close();
+            window.Sentinelle?.toast(data.message || 'Décision enregistrée.', { duration: 3000 });
+            await load({ force: true });
+        } catch (error) {
+            console.error(error);
+            errorEl.textContent = 'Erreur réseau. Réessayez.';
+            errorEl.hidden = false;
+        } finally {
+            dialogLoading = false;
+            actionButtons.forEach((button) => { button.disabled = false; });
+        }
+    });
+
+    syncChips();
+    load();
+    window.setInterval(() => load(), 5000);
+}
+
+function initAlertBadgePolling() {
+    const badges = $$('[data-alert-badge]');
+    if (badges.length === 0) return;
+
+    // Les pages Alertes et Tableau de bord mettent déjà à jour le badge avec
+    // leur propre polling : on évite une requête supplémentaire toutes les 5 s.
+    if (document.getElementById('alerts-root') || document.getElementById('dashboard-root')) return;
+
+    const url = badges[0].dataset.badgeUrl;
+    if (!url) return;
+
+    const update = async () => {
+        if (document.hidden) return;
+
+        try {
+            const response = await fetch(`${url}?badge_only=1`, {
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            if (!response.ok) return;
+
+            const data = await response.json();
+            const count = Number(data.badge ?? data.counts?.en_attente ?? 0);
+
+            badges.forEach((badge) => {
+                badge.textContent = count;
+                badge.classList.toggle('is-hidden', count <= 0);
+            });
+        } catch (error) {
+            console.error(error);
+        }
+    };
+
+    update();
+    window.setInterval(update, 5000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) update();
+    });
+}
+
+function initAppNavigation() {
+    const shell = document.querySelector('.app-shell');
+    const sidebarToggle = document.querySelector('[data-sidebar-toggle]');
+
+    if (shell && sidebarToggle) {
+        const storageKey = 'sentinelle_sidebar_collapsed';
+        let collapsed = false;
+
+        try {
+            collapsed = localStorage.getItem(storageKey) === '1';
+        } catch (error) {
+            collapsed = false;
+        }
+
+        const applySidebarState = (value) => {
+            shell.classList.toggle('is-sidebar-collapsed', value);
+            sidebarToggle.setAttribute('aria-expanded', value ? 'false' : 'true');
+            sidebarToggle.setAttribute('aria-label', value ? 'Déployer la navigation' : 'Replier la navigation');
+        };
+
+        applySidebarState(collapsed);
+
+        sidebarToggle.addEventListener('click', () => {
+            collapsed = !collapsed;
+            applySidebarState(collapsed);
+
+            try {
+                localStorage.setItem(storageKey, collapsed ? '1' : '0');
+            } catch (error) {
+                // Le stockage local peut être indisponible.
+            }
+        });
+    }
+
+    const drawer = document.getElementById('mobile-navigation');
+    const openButton = document.querySelector('[data-mobile-menu-open]');
+
+    if (!drawer || !openButton) return;
+
+    const setDrawerOpen = (open) => {
+        drawer.classList.toggle('is-open', open);
+        drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+        openButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+        document.body.classList.toggle('mobile-nav-open', open);
+
+        if (open) {
+            window.setTimeout(() => drawer.querySelector('[data-mobile-menu-close]')?.focus(), 60);
+        } else {
+            openButton.focus();
+        }
+    };
+
+    openButton.addEventListener('click', () => setDrawerOpen(true));
+
+    drawer.querySelectorAll('[data-mobile-menu-close]').forEach((element) => {
+        element.addEventListener('click', () => setDrawerOpen(false));
+    });
+
+    drawer.querySelectorAll('a[href]').forEach((link) => {
+        link.addEventListener('click', () => setDrawerOpen(false));
+    });
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && drawer.classList.contains('is-open')) {
+            setDrawerOpen(false);
+        }
+    });
+}
+
+function initLocalityPicker() {
+    const mapElement = document.getElementById('locality-map');
+    const dialog = document.getElementById('dialog-locality');
+    if (!mapElement || !dialog) return;
+
+    const form = dialog.querySelector('form');
+    const select = document.getElementById('locality-name');
+    const latInput = document.getElementById('locality-lat');
+    const lngInput = document.getElementById('locality-lng');
+    const districtInput = document.getElementById('locality-district');
+    const idInput = document.getElementById('locality-id');
+    const methodInput = document.getElementById('locality-method');
+    const title = document.getElementById('dialog-locality-title');
+    const submit = dialog.querySelector('button[type="submit"]');
+    const status = document.getElementById('locality-position-status');
+    const statusMessage = status?.querySelector('[data-position-message]');
+    const addButton = document.querySelector('[data-dialog-open="dialog-locality"]');
+
+    if (!form || !select || !latInput || !lngInput || !districtInput) return;
+
+    const selectedOption = () => {
+        const option = select.options[select.selectedIndex];
+        return option && option.value !== '' && !option.disabled ? option : null;
+    };
+
+    const updateStatus = (name, district) => {
+        if (!status || !statusMessage) return;
+
+        statusMessage.textContent = `Position générée automatiquement : ${name} (${district})`;
+        status.classList.remove('hidden');
+        status.hidden = false;
+    };
+
+    const hideStatus = () => {
+        if (!status) return;
+
+        status.classList.add('hidden');
+        status.hidden = true;
+        if (statusMessage) statusMessage.textContent = '';
+    };
+
+    if (!window.L) {
+        mapElement.innerHTML = '<div class="p-4 text-sm text-muted">La carte est indisponible pour le moment.</div>';
+        return;
+    }
+
+    const civBounds = L.latLngBounds([[4.3, -8.6], [10.8, -2.4]]);
+    let marker = null;
+
+    // Aperçu uniquement : aucun déplacement manuel ni clic sur la carte.
+    const map = L.map(mapElement, {
+        zoomControl: false,
+        attributionControl: false,
+        dragging: false,
+        scrollWheelZoom: false,
+        doubleClickZoom: false,
+        boxZoom: false,
+        keyboard: false,
+        tap: false,
+        minZoom: 5,
+        maxZoom: 8,
+    });
+
+    map.setMaxBounds(civBounds.pad(0.18));
+    map.fitBounds(civBounds, { padding: [12, 12] });
+
+    fetch(mapElement.dataset.geojsonUrl, {
+        headers: { Accept: 'application/geo+json, application/json' },
+    })
+        .then((response) => {
+            if (!response.ok) throw new Error(`GeoJSON ${response.status}`);
+            return response.json();
+        })
+        .then((geojson) => {
+            L.geoJSON(geojson, {
+                style: {
+                    color: '#ffffff',
+                    weight: 1.4,
+                    opacity: 1,
+                    fillColor: '#e6f0ee',
+                    fillOpacity: 1,
+                },
+                interactive: false,
+            }).addTo(map);
+        })
+        .catch((error) => console.error(error));
+
+    const setMarker = (lat, lng, name, district, writeInputs = true) => {
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        if (writeInputs) {
+            latInput.value = lat.toFixed(6);
+            lngInput.value = lng.toFixed(6);
+        }
+
+        if (!marker) {
+            marker = L.circleMarker([lat, lng], {
+                radius: 9,
+                color: '#ffffff',
+                weight: 3,
+                fillColor: '#f77f00',
+                fillOpacity: 1,
+            }).addTo(map);
+        } else {
+            marker.setLatLng([lat, lng]);
+        }
+
+        updateStatus(name, district);
+    };
+
+    const clearPosition = () => {
+        if (marker) {
+            map.removeLayer(marker);
+            marker = null;
+        }
+
+        latInput.value = '';
+        lngInput.value = '';
+        districtInput.value = '';
+        hideStatus();
+    };
+
+    const syncFromSelection = () => {
+        const option = selectedOption();
+
+        if (!option) {
+            clearPosition();
+            return;
+        }
+
+        const district = option.dataset.district || '';
+        const lat = Number(option.dataset.lat);
+        const lng = Number(option.dataset.lng);
+
+        districtInput.value = district;
+
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            setMarker(lat, lng, option.value, district, true);
+        } else {
+            clearPosition();
+        }
+    };
+
+    const refreshMap = () => {
+        window.setTimeout(() => {
+            map.invalidateSize();
+            map.fitBounds(civBounds, { padding: [12, 12] });
+
+            const option = selectedOption();
+            if (!option) return;
+
+            const lat = Number(option.dataset.lat);
+            const lng = Number(option.dataset.lng);
+            if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                setMarker(lat, lng, option.value, option.dataset.district || '', false);
+            }
+        }, 80);
+    };
+
+    const resetToAdd = () => {
+        form.action = form.dataset.storeUrl;
+        methodInput.value = '';
+        idInput.value = '';
+
+        Array.from(select.options).forEach((option) => {
+            if (option.dataset.existing === '1') {
+                option.disabled = true;
+                option.textContent = `${option.value} (Déjà ajoutée)`;
+            }
+        });
+
+        select.value = '';
+        districtInput.value = '';
+        title.textContent = 'Ajouter une localité';
+        submit.textContent = 'Ajouter';
+        clearPosition();
+    };
+
+    const fillForEdit = (button) => {
+        form.action = button.dataset.action;
+        methodInput.value = 'PUT';
+        idInput.value = button.dataset.id;
+        title.textContent = 'Modifier une localité';
+        submit.textContent = 'Enregistrer';
+
+        // On réactive uniquement la localité en cours d'édition, sans jamais
+        // exposer ses coordonnées à une saisie manuelle.
+        Array.from(select.options).forEach((option) => {
+            if (option.dataset.existing === '1') {
+                option.disabled = true;
+                option.textContent = `${option.value} (Déjà ajoutée)`;
+            }
+        });
+
+        // Si la localité existe dans le référentiel, district et coordonnées
+        // sont repris de la configuration, jamais des attributs du bouton.
+        const option = Array.from(select.options).find((item) => item.value === button.dataset.name);
+
+        if (option) {
+            option.disabled = false;
+            option.textContent = option.value;
+            select.value = button.dataset.name;
+            syncFromSelection();
+            return;
+        }
+
+        // Repli pour une localité historique absente du référentiel.
+        districtInput.value = button.dataset.district || '';
+        const lat = Number(button.dataset.latitude);
+        const lng = Number(button.dataset.longitude);
+
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            setMarker(lat, lng, button.dataset.name, button.dataset.district || '', true);
+        } else {
+            clearPosition();
+        }
+    };
+
+    select.addEventListener('change', syncFromSelection);
+
+    addButton?.addEventListener('click', () => {
+        resetToAdd();
+        refreshMap();
+    });
+
+    document.querySelectorAll('[data-locality-edit]').forEach((button) => {
+        button.addEventListener('click', () => {
+            fillForEdit(button);
+            dialog.showModal();
+            refreshMap();
+            window.setTimeout(() => select.focus(), 60);
+        });
+    });
+
+    if (dialog.open) {
+        refreshMap();
+    }
 }
 
 function initSettingsPreview() {
@@ -1458,12 +2334,17 @@ function initSettingsPreview() {
 
 document.addEventListener('DOMContentLoaded', () => {
     initToasts();
+    initAppNavigation();
     initDialogs();
+    initLocalityPicker();
     initTabs();
     initCustomSelects();
     initCounters();
     initSteppers();
+    initChipRadios();
     initAutoSubmit();
+    initSyndromeSelection();
+    initSignToggles();
     initPasswordToggles();
     initDemoLogin();
     initFeedFilters();
@@ -1473,8 +2354,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initAccountSearch();
     initRoleLocality();
     initConfirmActions();
+    window.SentinelleMap = initAlertMap();
     initDashboard();
-    initAlertMap();
+    initAlertsPage();
+    initAlertBadgePolling();
     initSettingsPreview();
 });
 

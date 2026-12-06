@@ -3,8 +3,8 @@
 @section('title', 'Tableau de bord')
 
 @push('head')
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="{{ asset('vendor/leaflet/leaflet.css') }}">
+    <script src="{{ asset('vendor/leaflet/leaflet.js') }}"></script>
 @endpush
 
 @section('content')
@@ -50,9 +50,7 @@
         <div
             id="dashboard-root"
             class="screen-inner space-y-4 pb-10"
-            data-summary-url="{{ route('supervisor.api.summary') }}"
-            data-series-url="{{ route('supervisor.api.series') }}"
-            data-latest-url="{{ route('supervisor.api.latest') }}"
+            data-live-url="{{ route('supervisor.api.live') }}"
         >
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -134,7 +132,7 @@
                 <section class="stat-card flex flex-col justify-between gap-4" aria-labelledby="kpi-alerts-label">
                     <div>
                         <p id="kpi-alerts-label" class="meta">Alertes à traiter</p>
-                        <p class="stat-value">{{ $pendingAlertsCount }}</p>
+                        <p id="kpi-alerts" class="stat-value">{{ $pendingAlertsCount }}</p>
                     </div>
                     <a href="{{ route('supervisor.alerts.index', ['status' => 'detectee']) }}" class="link-arrow text-sm">
                         Voir les alertes
@@ -166,7 +164,6 @@
                 <div
                     id="alert-map"
                     class="mt-4 grid gap-4 min-[1180px]:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]"
-                    data-map-url="{{ route('supervisor.api.map') }}"
                     data-geojson-url="{{ asset('static/data/civ_districts.geojson') }}"
                 >
                     <div class="civ-map-wrap relative mx-auto w-full max-w-[720px]">

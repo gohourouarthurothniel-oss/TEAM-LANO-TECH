@@ -14,7 +14,7 @@ class OrientationController extends Controller
 {
     public function show(string $token): View
     {
-        $report = Report::with(['locality', 'syndrome'])
+        $report = Report::with(['locality', 'syndrome', 'syndromes'])
             ->where('public_token', $token)
             ->firstOrFail();
 
@@ -57,7 +57,7 @@ class OrientationController extends Controller
 
     public function result(string $token, VigilanceClassifier $classifier): View
     {
-        $report = Report::with(['locality', 'syndrome'])
+        $report = Report::with(['locality', 'syndrome', 'syndromes'])
             ->where('public_token', $token)
             ->firstOrFail();
 

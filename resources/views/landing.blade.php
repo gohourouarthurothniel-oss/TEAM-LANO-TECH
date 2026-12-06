@@ -2,17 +2,6 @@
 
 @section('title', 'Sentinelle Santé — Détecter tôt, protéger chaque communauté')
 
-@php
-    $proUrl = auth()->check()
-        ? match (auth()->user()->role) {
-            'superviseur' => route('supervisor.dashboard'),
-            'asc' => route('asc.report.create'),
-            'admin' => route('admin.users.index'),
-            default => route('citizen.home'),
-        }
-        : route('login');
-@endphp
-
 @push('head')
     <style>
         .landing-body {
@@ -176,17 +165,24 @@
         @media (max-width: 767px) {
             .landing-arc {
                 justify-content: flex-start;
-                padding-inline: 1rem;
+                gap: .75rem;
+                padding: 1.5rem 1rem 1rem;
+                scroll-snap-type: x mandatory;
+                scroll-padding-inline: 1rem;
             }
 
             .landing-arc-card,
             .landing-arc-card:nth-child(n) {
-                width: 9.5rem;
+                /* Deux cartes lisibles par écran, avec un aperçu de la suivante :
+                   environ 12 px de la 3e carte restent visibles pour indiquer
+                   qu'il faut faire glisser. */
+                width: calc((100% - 1.5rem) / 2);
                 transform: none;
+                scroll-snap-align: start;
             }
 
             .landing-arc-card:hover {
-                transform: translateY(-4px);
+                transform: none;
             }
         }
 
@@ -230,7 +226,6 @@
                             <a href="#accueil" class="text-xs font-medium uppercase tracking-wider text-white/90 transition-colors hover:text-white">Accueil</a>
                             <a href="#fonctionnement" class="text-xs font-medium uppercase tracking-wider text-white/90 transition-colors hover:text-white">Fonctionnement</a>
                             <a href="#alertes" class="text-xs font-medium uppercase tracking-wider text-white/90 transition-colors hover:text-white">Alertes locales</a>
-                            <a href="{{ $proUrl }}" class="text-xs font-medium uppercase tracking-wider text-white/90 transition-colors hover:text-white">Espace pro</a>
                         </nav>
 
                         <div class="flex items-center gap-2">
@@ -243,7 +238,6 @@
                                     <a href="#accueil" class="flex min-h-[48px] items-center rounded-xl px-3 text-sm font-semibold hover:bg-mint-soft">Accueil</a>
                                     <a href="#fonctionnement" class="flex min-h-[48px] items-center rounded-xl px-3 text-sm font-semibold hover:bg-mint-soft">Fonctionnement</a>
                                     <a href="#alertes" class="flex min-h-[48px] items-center rounded-xl px-3 text-sm font-semibold hover:bg-mint-soft">Alertes locales</a>
-                                    <a href="{{ $proUrl }}" class="flex min-h-[48px] items-center rounded-xl px-3 text-sm font-semibold hover:bg-mint-soft">Espace pro</a>
                                 </div>
                             </details>
 
@@ -253,7 +247,7 @@
                                 class="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-orange px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-teal-ink shadow-lg shadow-teal-ink/20 transition-all hover:-translate-y-0.5 hover:bg-[#e97300] sm:px-4 sm:text-xs"
                             >
                                 <span class="hidden sm:inline">Signaler un cas</span>
-                                <span class="max-[380px]:hidden sm:hidden">Signaler</span>
+                                <span class="sm:hidden">Signaler</span>
                                 <span class="grid size-7 place-items-center rounded-full bg-teal-ink text-orange">
                                     <x-icon name="arrow-right" class="size-3.5" />
                                 </span>
@@ -264,7 +258,7 @@
 
                 <div class="mx-auto flex max-w-4xl flex-col items-center px-5 pb-6 pt-8 text-center md:pt-16">
 
-                    <h1 class="text-4xl font-semibold leading-tight tracking-tight text-white md:text-6xl">
+                    <h1 class="text-[2rem] font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl md:text-6xl">
                         <span>Détecter tôt les épidémies,</span><br class="hidden sm:block">
                         <span>protéger chaque communauté</span>
                     </h1>
@@ -436,8 +430,8 @@
 
         <section class="border-b border-line bg-white" aria-label="Partenaires et institutions">
             <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-around gap-x-8 gap-y-4 px-5 py-6 text-center text-xs font-semibold uppercase tracking-wider text-slate-400 sm:text-sm">
-                <span>ADUTI INP-HB</span>
-                <span>DATA354</span>
+                <span>Prévention Sanitaire</span>
+                <span>Diagnostic</span>
                 <span>Veille communautaire</span>
                 <span>District sanitaire</span>
                 <span>Santé publique CI</span>
@@ -714,38 +708,135 @@
         </main>
 
         <footer class="border-t border-line bg-mint-soft">
-            <div class="mx-auto max-w-6xl px-4 py-10">
-                <div class="rounded-2xl border border-orange/25 bg-orange-tint p-4 text-sm leading-6 text-orange-ink">
-                    <div class="flex items-start gap-3">
-                        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-orange/15 text-orange">
-                            <x-icon name="alert" class="size-4" />
-                        </span>
-                        <div class="min-w-0 flex-1">
-                            <p class="font-medium">
-                                Cet outil ne pose pas de diagnostic médical et ne remplace pas un professionnel de santé.
-                                En cas de signes de gravité, rendez-vous immédiatement au centre de santé le plus proche.
+            {{-- Appel à l'action final --}}
+            <div class="mx-auto max-w-6xl px-4 pt-10 md:pt-12">
+                <div class="relative overflow-hidden rounded-[28px] bg-teal px-5 py-7 text-white shadow-soft sm:px-8 sm:py-9">
+                    <div class="pointer-events-none absolute -right-20 -top-24 size-56 rounded-full bg-white/5" aria-hidden="true"></div>
+                    <div class="pointer-events-none absolute -bottom-24 right-24 size-44 rounded-full bg-orange/10" aria-hidden="true"></div>
+
+                    <div class="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between md:gap-10">
+                        <div class="max-w-xl">
+                            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-white/60">Agir maintenant</p>
+                            <h2 class="mt-2 text-xl font-semibold leading-tight tracking-tight sm:text-2xl">
+                                Un signalement anonyme peut protéger tout un quartier.
+                            </h2>
+                            <p class="mt-2 text-sm leading-6 text-white/80">
+                                Moins d’une minute, sans compte et sans donnée personnelle. Votre orientation est immédiate.
                             </p>
+                        </div>
+
+                        <div class="flex flex-col gap-2.5 sm:flex-row md:shrink-0">
+                            <a
+                                href="{{ route('citizen.report.create') }}"
+                                class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-orange px-5 text-xs font-bold uppercase tracking-wider text-teal-ink transition-all hover:-translate-y-0.5 hover:bg-[#e97300] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                            >
+                                <x-icon name="plus" class="size-4" />
+                                <span>Signaler un cas</span>
+                            </a>
+                            <a
+                                href="#alertes"
+                                class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 text-xs font-bold uppercase tracking-wider text-white backdrop-blur-sm transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                            >
+                                <x-icon name="bell" class="size-4" />
+                                <span>Voir les alertes</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Marque, navigation et informations utiles --}}
+            <div class="mx-auto max-w-6xl px-4 py-10 md:py-12">
+                <div class="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-12 md:gap-8">
+                    <div class="col-span-2 md:col-span-5">
+                        <a href="{{ route('landing') }}" class="inline-flex items-center" aria-label="Sentinelle Santé, accueil">
+                            <img
+                                src="{{ asset('images/brand/logo-dark.svg') }}"
+                                alt="Sentinelle Santé"
+                                class="h-9 w-auto"
+                                width="950"
+                                height="330"
+                            >
+                        </a>
+                        <p class="mt-3 max-w-sm text-sm leading-6 text-muted">
+                            Veille sanitaire communautaire en Côte d’Ivoire : détecter tôt, orienter et protéger chaque communauté.
+                        </p>
+
+                        <ul class="mt-5 flex flex-wrap gap-2">
+                            <li class="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-muted">
+                                <x-icon name="shield" class="size-3.5 text-teal" />
+                                <span>100 % anonyme</span>
+                            </li>
+                            <li class="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-muted">
+                                <x-icon name="lock" class="size-3.5 text-teal" />
+                                <span>Sans compte</span>
+                            </li>
+                            <li class="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-muted">
+                                <x-icon name="pin" class="size-3.5 text-teal" />
+                                <span>Données locales</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <nav class="md:col-span-2" aria-label="Découvrir le projet">
+                        <h3 class="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">Découvrir</h3>
+                        <ul class="mt-1 flex flex-col">
+                            <li><a href="#accueil" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Accueil</a></li>
+                            <li><a href="#fonctionnement" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Fonctionnement</a></li>
+                            <li><a href="#alertes" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Alertes locales</a></li>
+                            <li><a href="#video" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Présentation</a></li>
+                        </ul>
+                    </nav>
+
+                    <nav class="md:col-span-2" aria-label="Espace citoyen">
+                        <h3 class="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">Citoyens</h3>
+                        <ul class="mt-1 flex flex-col">
+                            <li><a href="{{ route('citizen.report.create') }}" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Signaler un cas</a></li>
+                            <li><a href="{{ route('citizen.feed') }}" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Prévention</a></li>
+                            <li><a href="{{ route('citizen.rules') }}" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Règles d’évaluation</a></li>
+                            <li><a href="{{ route('citizen.home') }}" class="inline-flex min-h-[44px] items-center text-sm font-medium text-muted transition-colors hover:text-teal-ink">Mon accueil</a></li>
+                        </ul>
+                    </nav>
+
+                    <div class="col-span-2 md:col-span-3">
+                        
+                        <div class="mt-5 max-w-xs rounded-2xl border border-line bg-white p-4">
+                            <p class="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">Urgences</p>
+                            <a href="tel:185" class="mt-1 inline-flex items-center gap-2 text-2xl font-bold tracking-tight text-teal-ink transition-colors hover:text-teal">
+                                <x-icon name="phone" class="size-5 text-teal" />
+                                <span>185</span>
+                            </a>
+                            <p class="mt-0.5 text-xs leading-5 text-muted">SAMU · centre de santé le plus proche</p>
                         </div>
                     </div>
                 </div>
 
-                <div class="mt-8 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-                    <div>
-                        <img
-                            src="{{ asset('images/brand/logo-dark.svg') }}"
-                            alt="Sentinelle Santé"
-                            class="h-9 w-auto"
-                            width="950"
-                            height="330"
-                        >
-                        <p class="mt-1 text-xs text-muted">Veille sanitaire communautaire · Côte d'Ivoire</p>
-                    </div>
+                <div class="mt-10 flex items-start gap-3 rounded-2xl border border-orange/25 bg-orange-tint p-4 text-sm leading-6 text-orange-ink">
+                    <span class="grid size-8 shrink-0 place-items-center rounded-full bg-orange/15 text-orange">
+                        <x-icon name="alert" class="size-4" />
+                    </span>
+                    <p>
+                        <span class="font-semibold">Rappel important.</span>
+                        Cet outil ne pose pas de diagnostic médical et ne remplace pas un professionnel de santé.
+                        En cas de signes de gravité, rendez-vous immédiatement au centre de santé le plus proche.
+                    </p>
+                </div>
+            </div>
 
-                    <nav class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-muted" aria-label="Liens rapides">
-                        <a href="{{ route('citizen.report.create') }}" class="min-h-[48px] inline-flex items-center hover:text-teal-ink">Signaler un cas (Citoyen)</a>
-                        <a href="{{ $proUrl }}" class="min-h-[48px] inline-flex items-center hover:text-teal-ink">Connexion ASC / Superviseur</a>
-                        <a href="https://www.data354.com" target="_blank" rel="noopener" class="min-h-[48px] inline-flex items-center hover:text-teal-ink">Hackathon IA ADUTI Digital Day 2026 × DATA354</a>
-                    </nav>
+            {{-- Barre légale --}}
+            <div class="border-t border-line bg-white/60">
+                <div class="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 text-xs text-muted sm:flex-row sm:items-center sm:justify-between">
+                    <p>© {{ now()->year }} Sentinelle Santé</p>
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="size-1.5 rounded-full bg-teal" aria-hidden="true"></span>
+                            <span>Conforme aux règles de confidentialité et de prudence médicale</span>
+                        </span>
+                        <a href="#accueil" class="inline-flex items-center gap-1 font-semibold text-teal transition-colors hover:text-teal-ink">
+                            <span>Haut de page</span>
+                            <x-icon name="chevron-right" class="size-3.5 -rotate-90" />
+                        </a>
+                    </div>
                 </div>
             </div>
         </footer>

@@ -17,16 +17,13 @@
     ];
     $ages = ['0-4' => '0–4 ans', '5-14' => '5–14 ans', '15-49' => '15–49 ans', '50-64' => '50–64 ans', '65+' => '65 ans et plus'];
     $defaultLocality = old('locality_id', request('locality', $localities->firstWhere('name', 'Yamoussoukro')?->id ?? $localities->first()?->id));
-    $defaultSyndrome = old('syndrome_id', $syndromes->first()?->id);
+    $selectedSyndromes = (array) old('syndromes', old('syndrome_id') ? [old('syndrome_id')] : []);
+    $selectedSyndromeIds = array_map('intval', $selectedSyndromes);
     $dateToday = now()->toDateString();
-    $dateYesterday = now()->subDay()->toDateString();
-    $dateTwoDays = now()->subDays(2)->toDateString();
-    $dateFiveDays = now()->subDays(5)->toDateString();
+    $dateMin = now()->subDays(30)->toDateString();
 @endphp
 
 @section('content')
-    @include('partials.notice', ['width' => 'narrow'])
-    @include('partials.page-audio-button')
 
     <header class="appbar">
         <div class="appbar-inner narrow">
@@ -66,7 +63,7 @@
                 </div>
             @endif
 
-            <form id="report-form" method="POST" action="{{ route('citizen.report.store') }}" class="space-y-5">
+            <form id="report-form" method="POST" action="{{ route('citizen.report.store') }}" class="space-y-5" data-syndrome-form>
                 @csrf
 
                 <div class="field">
@@ -91,34 +88,46 @@
                 </div>
 
                 <fieldset class="field">
-                    <legend class="field-label">Quels symptômes ?</legend>
-                    <div class="grid gap-3 sm:grid-cols-2">
+                    <legend class="field-label">Symptômes observés</legend>
+                    <p class="helper mt-0">Vous pouvez sélectionner un ou plusieurs symptômes observés.</p>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2">
                         @foreach ($syndromes as $syndrome)
                             <label class="choice">
-                                <input type="radio" name="syndrome_id" value="{{ $syndrome->id }}" @checked((int) $defaultSyndrome === $syndrome->id)>
+                                <input
+                                    type="checkbox"
+                                    name="syndromes[]"
+                                    value="{{ $syndrome->id }}"
+                                    data-code="{{ $syndrome->code }}"
+                                    @checked(in_array((int) $syndrome->id, $selectedSyndromeIds, true))
+                                >
                                 <span class="choice-box">
                                     <span class="choice-check"><x-icon name="check" /></span>
                                     <x-icon :name="$syndromeIcons[$syndrome->code] ?? 'thermometer'" class="size-6" />
                                     <strong>{{ $syndrome->label }}</strong>
                                     <small>{{ $syndromeDescriptions[$syndrome->code] ?? 'Symptôme surveillé.' }}</small>
+                                    <span class="choice-selected-badge">Sélectionné</span>
                                 </span>
                             </label>
                         @endforeach
                     </div>
-                    <x-error name="syndrome_id" />
+                    <p data-syndrome-error class="error-text" role="alert" hidden>Sélectionnez au moins un symptôme observé.</p>
+                    <x-error name="syndromes" />
                 </fieldset>
 
                 <div class="field">
-                    <label for="onset_date" class="field-label">Début des symptômes</label>
-                    <div class="select-wrap">
-                        <select id="onset_date" name="onset_date" class="select" required @error('onset_date') aria-invalid="true" @enderror>
-                            <option value="{{ $dateToday }}" @selected(old('onset_date') === $dateToday)>Aujourd’hui</option>
-                            <option value="{{ $dateYesterday }}" @selected(old('onset_date') === $dateYesterday)>Hier</option>
-                            <option value="{{ $dateTwoDays }}" @selected(old('onset_date') === $dateTwoDays)>Il y a 2 à 3 jours</option>
-                            <option value="{{ $dateFiveDays }}" @selected(old('onset_date') === $dateFiveDays)>Il y a 4 jours et plus</option>
-                        </select>
-                        <x-icon name="chevron-down" class="size-5" />
-                    </div>
+                    <label for="onset_date" class="field-label">Date de début des symptômes</label>
+                    <input
+                        id="onset_date"
+                        name="onset_date"
+                        type="date"
+                        class="input"
+                        value="{{ old('onset_date', $dateToday) }}"
+                        min="{{ $dateMin }}"
+                        max="{{ $dateToday }}"
+                        required
+                        @error('onset_date') aria-invalid="true" @enderror
+                    >
+                    <p class="helper">Date exacte, dans les 30 derniers jours.</p>
                     <x-error name="onset_date" />
                 </div>
 
@@ -187,6 +196,3 @@
     </div>
 @endsection
 
-@push('scripts')
-    <script src="{{ asset('static/js/audio-reader.js') }}" defer></script>
-@endpush

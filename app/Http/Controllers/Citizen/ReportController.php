@@ -25,12 +25,14 @@ class ReportController extends Controller
     public function store(StoreReportRequest $request, AlertDetector $detector): RedirectResponse
     {
         $data = $request->validated();
+        $syndromeIds = $request->syndromeIds();
         $today = now()->toDateString();
 
         $report = Report::create([
             'public_token'     => (string) Str::uuid(),
             'locality_id'      => (int) $data['locality_id'],
-            'syndrome_id'      => (int) $data['syndrome_id'],
+            // Syndrome principal historique : premier syndrome sélectionné.
+            'syndrome_id'      => $syndromeIds[0],
             'onset_date'       => $data['onset_date'],
             'reported_on'      => $today,
             'age_group'        => $data['age_group'],
@@ -42,7 +44,11 @@ class ReportController extends Controller
             'created_at'       => now(),
         ]);
 
-        $detector->sync();
+        $report->syndromes()->sync($syndromeIds);
+
+        foreach ($syndromeIds as $syndromeId) {
+            $detector->evaluate((int) $report->locality_id, (int) $syndromeId);
+        }
 
         return redirect()->route('citizen.orientation.show', ['token' => $report->public_token]);
     }

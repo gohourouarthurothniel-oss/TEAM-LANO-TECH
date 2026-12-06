@@ -2,7 +2,7 @@
 
 @php
     $map = [
-        'detectee' => ['Détectée', 'status-detected', 'pill-amber'],
+        'detectee' => ['En attente', 'status-detected', 'pill-amber'],
         'validee' => ['Validée', 'status-validated', 'pill-danger'],
         'rejetee' => ['Rejetée', 'status-rejected', 'pill-muted'],
         'cloturee' => ['Clôturée', 'status-closed', 'pill-success'],

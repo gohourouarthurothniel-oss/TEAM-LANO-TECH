@@ -81,7 +81,9 @@
                         @endphp
                         <div class="flex items-center justify-between gap-4 px-4 py-3">
                             <div class="min-w-0">
-                                <p class="text-sm font-semibold">{{ $report->syndrome?->label ?? 'Syndrome inconnu' }}</p>
+                                <p class="text-sm font-semibold">
+                                    {{ $report->syndromes->isNotEmpty() ? $report->syndromes->pluck('label')->join(', ') : ($report->syndrome?->label ?? 'Syndrome inconnu') }}
+                                </p>
                                 <p class="meta mt-0.5">
                                     {{ $dateLabel }}@if ($report->created_at), {{ $report->created_at->format('H:i') }}@endif
                                     · {{ $ages[$report->age_group] ?? $report->age_group }}

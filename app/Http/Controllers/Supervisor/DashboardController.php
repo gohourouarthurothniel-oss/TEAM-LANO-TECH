@@ -9,7 +9,6 @@ use App\Models\Report;
 use App\Models\Syndrome;
 use App\Services\DistrictReportService;
 use Carbon\Carbon;
-use Carbon\CarbonPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -36,93 +35,128 @@ class DashboardController extends Controller
     public function map(Request $request, DistrictReportService $reportService): JsonResponse
     {
         $syndromeId = $request->filled('syndrome') ? (int) $request->query('syndrome') : null;
+        $localityId = $request->filled('locality_id') ? (int) $request->query('locality_id') : null;
 
-        return response()->json($reportService->map($syndromeId));
+        return response()->json($reportService->map($syndromeId, $localityId));
     }
 
-    public function summary(Request $request): JsonResponse
+    public function summary(Request $request, DistrictReportService $reportService): JsonResponse
     {
-        $from = $request->query('from') ?: now()->subDays(29)->toDateString();
-        $to = $request->query('to') ?: now()->toDateString();
+        [$from, $to] = $this->periodFromRequest($request);
+        $syndromeId = $request->filled('syndrome') ? (int) $request->query('syndrome') : null;
+        $localityId = $request->filled('locality') ? (int) $request->query('locality') : null;
 
-        $baseQuery = Report::query()
-            ->when($request->filled('syndrome'), fn ($q) => $q->where('syndrome_id', (int) $request->query('syndrome')))
-            ->when($request->filled('locality'), fn ($q) => $q->where('locality_id', (int) $request->query('locality')))
-            ->whereBetween('reported_on', [$from, $to]);
+        return response()->json($reportService->localitySummary($syndromeId, $localityId, $from, $to));
+    }
 
-        $rows = (clone $baseQuery)
-            ->join('localities', 'localities.id', '=', 'reports.locality_id')
-            ->selectRaw('localities.id, localities.name, COUNT(*) as total')
-            ->groupBy('localities.id', 'localities.name')
-            ->orderByDesc('total')
-            ->get();
+    public function series(Request $request, DistrictReportService $reportService): JsonResponse
+    {
+        [$from, $to] = $this->periodFromRequest($request);
+        $syndromeId = $request->filled('syndrome') ? (int) $request->query('syndrome') : null;
+        $localityId = $request->filled('locality') ? (int) $request->query('locality') : null;
 
-        $byLocality = $rows->map(fn ($r) => [
-            'locality_id' => (int) $r->id,
-            'locality'    => $r->name,
-            'total'       => (int) $r->total,
-        ])->values();
+        return response()->json($reportService->dailySeries($syndromeId, $localityId, $from, $to));
+    }
+
+    public function latest(Request $request): JsonResponse
+    {
+        return response()->json(['reports' => $this->latestReports($request)]);
+    }
+
+    /**
+     * Endpoint léger consommé par le polling temps réel (5 secondes).
+     * Toutes les fenêtres incluent le jour en cours (J0).
+     * Aucun cache de payload : chaque poll doit refléter immédiatement une
+     * nouvelle alerte ou une décision prise par un autre superviseur.
+     */
+    public function liveData(Request $request, DistrictReportService $reportService): JsonResponse
+    {
+        $syndromeId = $request->filled('syndrome') ? (int) $request->query('syndrome') : null;
+        $localityId = $request->filled('locality_id') ? (int) $request->query('locality_id') : null;
+
+        $period = (int) $request->query('period', 30);
+        $period = in_array($period, [7, 30, 90], true) ? $period : 30;
+
+        $from = now()->subDays($period - 1)->startOfDay();
+        $to = now();
+
+        $summary = $reportService->localitySummary($syndromeId, $localityId, $from, $to);
+        $series = $reportService->dailySeries($syndromeId, $localityId, $from, $to);
+        $mapData = $reportService->map($syndromeId, $localityId);
+
+        $pendingAlerts = Alert::query()
+            ->where('status', 'detectee')
+            ->when($syndromeId, fn ($query) => $query->where('syndrome_id', $syndromeId))
+            ->when($localityId, fn ($query) => $query->where('locality_id', $localityId))
+            ->count();
 
         return response()->json([
-            'total'       => (int) $byLocality->sum('total'),
-            'top'         => $byLocality->first(),
-            'by_locality' => $byLocality,
+            'kpis' => [
+                'top' => $summary['top'],
+                'total' => $summary['total'],
+                'pending_alerts' => $pendingAlerts,
+                'period_days' => $period,
+            ],
+            'badge' => Alert::where('status', 'detectee')->count(),
+            'map' => $mapData,
+            'charts' => [
+                'by_locality' => $summary['by_locality'],
+                'by_day' => $series,
+            ],
+            'latest' => $this->latestReports($request),
         ]);
     }
 
-    public function series(Request $request): JsonResponse
+    /**
+     * @return array{0: Carbon, 1: Carbon}
+     */
+    private function periodFromRequest(Request $request): array
     {
         $from = Carbon::parse($request->query('from') ?: now()->subDays(29)->toDateString())->startOfDay();
-        $to = Carbon::parse($request->query('to') ?: now()->toDateString())->startOfDay();
+        $to = Carbon::parse($request->query('to') ?: now()->toDateString())->endOfDay();
 
         if ($from->gt($to)) {
             [$from, $to] = [$to, $from];
         }
 
-        $countsByDate = Report::query()
-            ->when($request->filled('syndrome'), fn ($q) => $q->where('syndrome_id', (int) $request->query('syndrome')))
-            ->when($request->filled('locality'), fn ($q) => $q->where('locality_id', (int) $request->query('locality')))
-            ->whereBetween('reported_on', [$from->toDateString(), $to->toDateString()])
-            ->selectRaw('DATE(reported_on) as day, COUNT(*) as total')
-            ->groupBy('day')
-            ->pluck('total', 'day');
-
-        $labels = [];
-        $values = [];
-
-        foreach (CarbonPeriod::create($from, $to) as $date) {
-            $key = $date->toDateString();
-            $labels[] = $key;
-            $values[] = (int) ($countsByDate[$key] ?? 0);
-        }
-
-        return response()->json([
-            'labels' => $labels,
-            'values' => $values,
-        ]);
+        return [$from, $to];
     }
 
-    public function latest(Request $request): JsonResponse
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function latestReports(Request $request): array
     {
-        $reports = Report::with(['locality:id,name', 'syndrome:id,label'])
-            ->when($request->filled('syndrome'), fn ($q) => $q->where('syndrome_id', (int) $request->query('syndrome')))
-            ->when($request->filled('locality'), fn ($q) => $q->where('locality_id', (int) $request->query('locality')))
+        return Report::with(['locality:id,name', 'syndrome:id,label', 'syndromes:id,label'])
+            ->when($request->filled('syndrome'), fn ($query) => $query->whereHas(
+                'syndromes',
+                fn ($syndromeQuery) => $syndromeQuery->where('syndromes.id', (int) $request->query('syndrome'))
+            ))
+            ->when(
+                $request->filled('locality') || $request->filled('locality_id'),
+                function ($query) use ($request) {
+                    $localityId = (int) ($request->query('locality_id') ?: $request->query('locality'));
+                    $query->where('locality_id', $localityId);
+                }
+            )
             ->orderByDesc('id')
             ->limit(10)
             ->get()
-            ->map(fn (Report $r) => [
-                'id'              => $r->id,
-                'reported_on'     => optional($r->reported_on)->toDateString(),
-                'onset_date'      => optional($r->onset_date)->toDateString(),
-                'locality'        => $r->locality?->name,
-                'syndrome'        => $r->syndrome?->label,
-                'age_group'       => $r->age_group,
-                'sex'             => $r->sex,
-                'household_count' => $r->household_count,
-                'vigilance_level' => $r->vigilance_level,
-                'source'          => $r->source,
-            ]);
-
-        return response()->json(['reports' => $reports]);
+            ->map(fn (Report $report) => [
+                'id' => $report->id,
+                'reported_on' => optional($report->reported_on)->toDateString(),
+                'onset_date' => optional($report->onset_date)->toDateString(),
+                'locality' => $report->locality?->name,
+                'syndrome' => $report->syndromes->isNotEmpty()
+                    ? $report->syndromes->pluck('label')->join(', ')
+                    : $report->syndrome?->label,
+                'age_group' => $report->age_group,
+                'sex' => $report->sex,
+                'household_count' => $report->household_count,
+                'vigilance_level' => $report->vigilance_level,
+                'source' => $report->source,
+            ])
+            ->values()
+            ->all();
     }
 }

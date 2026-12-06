@@ -11,6 +11,7 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
 
     Route::get('/localities', [LocalityController::class, 'index'])->name('localities.index');
     Route::post('/localities', [LocalityController::class, 'store'])->name('localities.store');
+    Route::put('/localities/{locality}', [LocalityController::class, 'update'])->name('localities.update');
     Route::patch('/localities/{locality}/toggle', [LocalityController::class, 'toggleActive'])->name('localities.toggle');
 
     Route::get('/syndromes', [SyndromeController::class, 'index'])->name('syndromes.index');

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Syndrome extends Model
@@ -13,7 +14,19 @@ class Syndrome extends Model
         'is_active' => 'boolean',
     ];
 
-    public function reports(): HasMany
+    /**
+     * Tous les signalements où ce syndrome est déclaré (principal ou secondaire).
+     */
+    public function reports(): BelongsToMany
+    {
+        return $this->belongsToMany(Report::class, 'report_syndrome')
+            ->withTimestamps();
+    }
+
+    /**
+     * Signalements dont ce syndrome est le syndrome principal historique.
+     */
+    public function primaryReports(): HasMany
     {
         return $this->hasMany(Report::class);
     }

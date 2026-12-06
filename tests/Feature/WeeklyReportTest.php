@@ -162,7 +162,7 @@ class WeeklyReportTest extends TestCase
         $this->actingAs($this->supervisor());
 
         $this->mock(DistrictReportService::class, function (MockInterface $mock) use ($map) {
-            $mock->shouldReceive('map')->once()->with(null)->andReturn($map);
+            $mock->shouldReceive('map')->once()->with(null, null)->andReturn($map);
         });
 
         $response = $this->getJson(route('supervisor.api.map'));

@@ -8,7 +8,6 @@ use App\Models\Setting;
 use App\Models\Syndrome;
 use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 
 class BaseSeeder extends Seeder
 {
@@ -62,40 +61,9 @@ class BaseSeeder extends Seeder
             );
         }
 
-        $yakroId = Locality::where('name', 'Yamoussoukro')->value('id');
+        $this->call(UserSeeder::class);
 
-        $users = [
-            [
-                'name'        => 'Awa Cissé',
-                'email'       => 'asc@demo.local',
-                'password'    => Hash::make('Demo2026'),
-                'role'        => 'asc',
-                'locality_id' => $yakroId,
-            ],
-            [
-                'name'        => 'Aïcha Koné',
-                'email'       => 'superviseur@demo.local',
-                'password'    => Hash::make('Demo2026'),
-                'role'        => 'superviseur',
-                'locality_id' => null,
-            ],
-            [
-                'name'        => 'Moussa Traoré',
-                'email'       => 'admin@demo.local',
-                'password'    => Hash::make('Demo2026'),
-                'role'        => 'admin',
-                'locality_id' => null,
-            ],
-        ];
-
-        foreach ($users as $u) {
-            User::updateOrCreate(
-                ['email' => $u['email']],
-                $u + ['is_active' => 1, 'created_at' => $now, 'updated_at' => $now]
-            );
-        }
-
-        $superviseurId = User::where('email', 'superviseur@demo.local')->value('id');
+        $superviseurId = User::where('email', 'superviseur@sentinelle-sante.ci')->value('id');
 
         $message = Message::firstOrCreate(
             ['title' => 'Gestes barrières essentiels'],

@@ -72,6 +72,9 @@
                                     @if ($user->locality)
                                         <span class="pill pill-muted">{{ $user->locality->name }}</span>
                                     @endif
+                                    <span @class(['pill', 'pill-success' => (bool) $user->email_verified_at, 'pill-amber' => !$user->email_verified_at])>
+                                        {{ $user->email_verified_at ? 'E-mail vérifié' : 'Vérification en attente' }}
+                                    </span>
                                 </div>
                             </div>
                             <div class="flex shrink-0 items-center gap-2">
@@ -117,7 +120,7 @@
                 <div class="field">
                     <label for="account-password" class="field-label">Mot de passe initial</label>
                     <input id="account-password" name="password" type="password" class="input" required minlength="6" autocomplete="new-password">
-                    <p class="helper">6 caractères minimum.</p>
+                    <p class="helper">6 caractères minimum. Un code de vérification à 6 chiffres est envoyé à cette adresse dès la création du compte.</p>
                     <x-error name="password" />
                 </div>
                 <div class="field">

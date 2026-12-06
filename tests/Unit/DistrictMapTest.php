@@ -3,7 +3,7 @@
 namespace Tests\Unit;
 
 use App\Support\DistrictMap;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class DistrictMapTest extends TestCase
 {
@@ -22,14 +22,30 @@ class DistrictMapTest extends TestCase
             'San-Pédro' => 'Bas-Sassandra',
             'Man' => 'Montagnes',
             'Abengourou' => 'Comoé',
+            'Adzopé' => 'Lagunes',
+            'Guiglo' => 'Montagnes',
         ];
 
         foreach ($expectations as $locality => $district) {
-            $this->assertSame($district, DistrictMap::forLocality($locality));
+            $this->assertSame($district, DistrictMap::forLocality($locality), $locality);
         }
 
         $this->assertSame('Vallée du Bandama', DistrictMap::forLocality('Bouaké', 'Gbêkê'));
         $this->assertNull(DistrictMap::forLocality('Localité inconnue'));
+    }
+
+    public function test_coordinates_are_resolved_by_point_in_polygon(): void
+    {
+        // Adjamé, Abidjan
+        $this->assertSame('Abidjan', DistrictMap::districtForCoordinates(5.359, -4.0199));
+
+        // Guiglo, Montagnes
+        $this->assertSame('Montagnes', DistrictMap::districtForCoordinates(6.544, -7.494));
+
+        // Agboville, Lagunes
+        $this->assertSame('Lagunes', DistrictMap::districtForCoordinates(5.928, -4.213));
+
+        $this->assertNull(DistrictMap::districtForCoordinates(null, null));
     }
 
     public function test_the_local_geojson_contains_the_fourteen_districts(): void

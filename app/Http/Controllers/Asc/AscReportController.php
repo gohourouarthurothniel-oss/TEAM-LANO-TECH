@@ -31,11 +31,13 @@ class AscReportController extends Controller
         abort_unless($user->locality_id, 403, 'Aucune localité assignée à ce compte ASC.');
 
         $data = $request->validated();
+        $syndromeIds = $request->syndromeIds();
 
         $report = Report::create([
             'public_token'     => (string) Str::uuid(),
             'locality_id'      => (int) $user->locality_id, // Forcé côté serveur : jamais modifiable par le client
-            'syndrome_id'      => (int) $data['syndrome_id'],
+            // Syndrome principal historique : premier syndrome sélectionné.
+            'syndrome_id'      => $syndromeIds[0],
             'onset_date'       => $data['onset_date'],
             'reported_on'      => now()->toDateString(),
             'age_group'        => $data['age_group'],
@@ -47,7 +49,11 @@ class AscReportController extends Controller
             'created_at'       => now(),
         ]);
 
-        $detector->sync();
+        $report->syndromes()->sync($syndromeIds);
+
+        foreach ($syndromeIds as $syndromeId) {
+            $detector->evaluate((int) $report->locality_id, (int) $syndromeId);
+        }
 
         return redirect()
             ->route('citizen.orientation.show', ['token' => $report->public_token])
@@ -84,7 +90,7 @@ class AscReportController extends Controller
         };
 
         $reports = (clone $base)
-            ->with(['syndrome', 'locality'])
+            ->with(['syndrome', 'syndromes', 'locality'])
             ->where('reported_on', '>=', $from)
             ->orderByDesc('reported_on')
             ->orderByDesc('id')

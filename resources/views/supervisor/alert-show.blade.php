@@ -175,7 +175,7 @@
                     </div>
                     <a href="{{ route('supervisor.messages.index', ['alert_id' => $alert->id]) }}" class="btn btn-primary btn-block">
                         <x-icon name="send" />
-                        Publier un message de prévention
+                        Publier un message de prévention pour cette zone
                     </a>
                     <details class="rounded-control border border-line p-3">
                         <summary class="cursor-pointer text-sm font-semibold text-muted">Clôturer l’alerte</summary>

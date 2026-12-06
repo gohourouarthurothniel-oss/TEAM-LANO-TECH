@@ -11,13 +11,25 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'password', 'role', 'locality_id', 'is_active'];
+    protected $fillable = [
+        'name',
+        'email',
+        'email_verified_at',
+        'password',
+        'otp_code_hash',
+        'otp_expires_at',
+        'role',
+        'locality_id',
+        'is_active',
+    ];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'otp_code_hash'];
 
     protected $casts = [
-        'is_active' => 'boolean',
-        'password'  => 'hashed',
+        'is_active'        => 'boolean',
+        'password'         => 'hashed',
+        'email_verified_at' => 'datetime',
+        'otp_expires_at'   => 'datetime',
     ];
 
     public function locality(): BelongsTo

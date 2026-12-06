@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Report extends Model
 {
@@ -40,6 +41,12 @@ class Report extends Model
     public function syndrome(): BelongsTo
     {
         return $this->belongsTo(Syndrome::class);
+    }
+
+    public function syndromes(): BelongsToMany
+    {
+        return $this->belongsToMany(Syndrome::class, 'report_syndrome')
+            ->withTimestamps();
     }
 
     public function reporter(): BelongsTo

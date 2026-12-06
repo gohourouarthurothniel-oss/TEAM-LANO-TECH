@@ -3,7 +3,6 @@
 @section('title', 'Accueil')
 
 @section('content')
-    @include('partials.notice', ['width' => 'narrow'])
 
     <header class="appbar">
         <div class="appbar-inner narrow">

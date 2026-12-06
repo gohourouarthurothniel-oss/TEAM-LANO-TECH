@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Middleware\EnsureRole;
+use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,9 +14,21 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
+        $middleware->trustProxies(at: '*');
         $middleware->alias([
             'role' => EnsureRole::class,
         ]);
+
+        // Un utilisateur déjà connecté qui revient sur /pro/login est renvoyé
+        // vers son espace métier, jamais vers la page publique.
+        RedirectIfAuthenticated::redirectUsing(function (Request $request) {
+            return match ($request->user()?->role) {
+                'superviseur' => route('supervisor.dashboard'),
+                'asc' => route('asc.report.create'),
+                'admin' => route('admin.users.index'),
+                default => route('citizen.home'),
+            };
+        });
     })
     ->withExceptions(function (Exceptions $exceptions) {
         //

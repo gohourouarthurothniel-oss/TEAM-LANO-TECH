@@ -68,18 +68,18 @@
             <tbody>
                 @forelse ($alerts as $alert)
                     <tr>
-                        <td>{{ $alert['locality'] }}</td>
-                        <td>{{ $alert['syndrome'] }}</td>
-                        <td class="num">{{ $alert['recent_cases'] }}</td>
-                        <td class="num">{{ number_format($alert['ref_mean'], 2, ',', ' ') }}</td>
-                        <td class="num">{{ number_format($alert['threshold'], 2, ',', ' ') }}</td>
-                        <td>
+                        <td data-label="Localité">{{ $alert['locality'] }}</td>
+                        <td data-label="Syndrome">{{ $alert['syndrome'] }}</td>
+                        <td data-label="Cas récents" class="num">{{ $alert['recent_cases'] }}</td>
+                        <td data-label="Moyenne réf." class="num">{{ number_format($alert['ref_mean'], 2, ',', ' ') }}</td>
+                        <td data-label="Seuil" class="num">{{ number_format($alert['threshold'], 2, ',', ' ') }}</td>
+                        <td data-label="Statut">
                             <span class="report-status status-{{ $alert['status'] }}">
                                 <span class="status-dot" aria-hidden="true"></span>
                                 {{ $alert['status_label'] }}
                             </span>
                         </td>
-                        <td>{{ $alert['comment'] }}</td>
+                        <td data-label="Commentaire">{{ $alert['comment'] }}</td>
                     </tr>
                 @empty
                     <tr>
@@ -104,15 +104,15 @@
             <tbody>
                 @forelse ($messages as $message)
                     <tr>
-                        <td>
+                        <td data-label="Message">
                             <span class="message-title">{{ $message['title'] }}</span>
                             @if ($message['author'])
                                 <span class="message-author">Publié par {{ $message['author'] }}</span>
                             @endif
                         </td>
-                        <td>{{ $message['syndrome'] }}</td>
-                        <td>{{ $message['localities'] }}</td>
-                        <td class="num">{{ $message['published_at'] }}</td>
+                        <td data-label="Syndrome">{{ $message['syndrome'] }}</td>
+                        <td data-label="Localités ciblées">{{ $message['localities'] }}</td>
+                        <td data-label="Date" class="num">{{ $message['published_at'] }}</td>
                     </tr>
                 @empty
                     <tr>

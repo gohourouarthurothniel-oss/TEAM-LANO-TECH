@@ -1,84 +1,55 @@
 # Fiche de synthèse — Sentinelle Santé
 
-**Sujet 1 — Détection des cas et sensibilisation sur les pandémies**
-Hackathon DATA354 — 05 décembre 2026
+**Hackathon IA — ADUTI Digital Day 2026 · Sujet 1 : Détection des cas et sensibilisation sur les pandémies**
+Équipe Sentinelle Santé · Sprint des 05–06 décembre 2026 · DATA354
 
 ## Problème traité
 
-Les épidémies sont détectées trop tard : les malades consultent après plusieurs jours, les données des centres de santé remontent avec retard et les communautés isolées disposent de peu de moyens pour alerter. Les rumeurs et fausses informations compliquent ensuite l'adoption des gestes de prévention.
+Les épidémies sont détectées trop tard : les malades consultent après plusieurs jours, les données des centres de santé remontent avec retard et les communautés isolées ont peu de moyens pour alerter. Les rumeurs freinent ensuite l'adoption des gestes de prévention.
 
 ## Solution proposée
 
-Sentinelle Santé est une plateforme web responsive de surveillance communautaire organisée autour de trois fonctions :
+Sentinelle Santé est une plateforme web responsive de surveillance communautaire :
 
-1. **Signaler** un cas suspect, sans compte et sans identité, depuis un téléphone.
-2. **Détecter** automatiquement un regroupement anormal de cas par localité et par syndrome avec une règle transparente et paramétrable.
-3. **Sensibiliser** les populations avec des messages validés par le superviseur, priorisés dans les zones en alerte.
+1. **Signaler** un cas suspect sans compte ni identité, depuis un téléphone.
+2. **Détecter** un regroupement anormal par localité et syndrome avec une règle explicite : J-7 à J-1, référence J-35 à J-8, multiplicateur 2, minimum 5.
+3. **Sensibiliser** avec des messages validés par le superviseur, prioritaires dans les zones en alerte.
 
-Elle couvre quatre espaces : citoyen, agent de santé communautaire (ASC), superviseur de district et administrateur. Une landing page publique présente la démarche, les chiffres clés, les alertes locales, une section vidéo et les garde-fous médicaux. Une aide vocale française hors ligne facilite l’accès aux informations essentielles. Le superviseur dispose en plus d'une carte choroplèthe des 14 districts et d'exports CSV / PDF pour le rapport hebdomadaire.
+Quatre espaces (citoyen, ASC, superviseur, administrateur), une landing page publique, une carte des 14 districts, un suivi temps réel et des exports CSV/PDF. Le scénario imposé est couvert de bout en bout.
 
 ## Exigences réalisées
 
 | Code | Statut | Preuve dans le prototype |
 | --- | --- | --- |
-| **P-O1** | Réalisé | Formulaire citoyen anonyme (syndrome, date, localité, âge, sexe, foyer) et formulaire ASC connecté. Les deux créent des signalements visibles sur le tableau de bord. |
-| **P-O2** | Réalisé | Questions de gravité, classement faible / modéré / élevé, conduite à tenir, mention « Cet outil ne pose pas de diagnostic », orientation vers le centre de santé ou le 185. Règles consultables dans l'application. |
-| **P-O3** | Réalisé | Tableau de bord : signalements par localité, courbe quotidienne sur 30 jours, filtres syndrome, localité et période. La localité la plus touchée est mise en avant. |
-| **P-O4** | Réalisé | Règle par défaut : 7 jours récents, référence de 4 semaines, multiplicateur 2, minimum 5. Paramètres modifiables par le superviseur avec aperçu en direct. Chaque alerte affiche cas récents, moyenne de référence et seuil. |
-| **P-O5** | Réalisé | Validation, rejet et clôture avec commentaire obligatoire. Journal des événements et historique consultables sur la liste et le détail des alertes. |
-| **P-O6** | Réalisé | Création de messages (titre, texte, syndrome, localités). Après validation d'une alerte, le message lié remonte en tête du fil citoyen avec le repère « Alerte dans votre zone ». |
-| **P-O7** | Réalisé | Authentification des ASC, superviseurs et administrateurs. Contrôle des rôles côté serveur : un ASC ne peut ni valider une alerte ni publier un message. |
-| **P-O8** | Réalisé | `DemoSeeder` : 350 signalements fictifs, 8 localités, 45 jours, foyer de 12 cas à Yamoussoukro et second foyer à Abobo. Une alerte est validée, l'autre attend une décision. Le script est rejouable avec `php artisan db:seed`. |
+| **P-O1** | Réalisé | Formulaires citoyen anonyme et ASC : quatre syndromes du sujet, date exacte, localité, âge, sexe, foyer ; pivot `report_syndrome`. |
+| **P-O2** | Réalisé | Vigilance faible/modérée/élevée, conduite à tenir, mention non-diagnostic, règles consultables, SAMU 185. |
+| **P-O3** | Réalisé | Dashboard par localité, courbe 30 jours, filtres syndrome, localité et période via le pivot. |
+| **P-O4** | Réalisé | Détection J-7 → J-1, référence J-35 → J-8, multiplicateur 2, minimum 5 ; paramètres modifiables avec aperçu. |
+| **P-O5** | Réalisé | Validation, rejet et clôture avec commentaire ; historique horodaté. |
+| **P-O6** | Réalisé | Messages ciblés ; alerte validée → message en tête du fil avec repère. |
+| **P-O7** | Réalisé | Connexion `/pro/login` puis code OTP à 6 chiffres (hash, 10 min, 5 essais, renvoi) ; code envoyé dès la création du compte ; rôles contrôlés côté serveur ; ASC sans validation ni publication. |
+| **P-O8** | Réalisé | 357 signalements, 8 localités, J-45 → J-1, foyer Yamoussoukro (9 cas) ; seed et `database/demo-data.sql`. |
 
 ## Fonctionnalités bonus
 
 | Code | Statut | Preuve dans le prototype |
 | --- | --- | --- |
-| **P-B1** — langue locale | Non réalisé | Traduction baoulé non retenue : le choix a été fait de ne pas livrer une traduction automatique non vérifiée. L’accessibilité vocale française est traitée dans la section NF — Accessibilité. |
+| **P-B1** — langue locale | Non réalisé | Traduction non vérifiée écartée. |
 | **P-B2** — assistant anti-rumeurs | Non réalisé | — |
-| **P-B3** — hors connexion avec synchronisation | Non réalisé | — |
-| **P-B4** — canal SMS / USSD / messagerie | Non réalisé | — |
-| **P-B5** — carte interactive des alertes | Réalisé | Carte choroplèthe Leaflet des 14 districts administratifs, GeoJSON officiel stocké localement, sans tuiles. Quatre niveaux de vigilance (rouge, orange, ambre, vert), étiquettes avec halo, villes de repère, tooltip complet, filtre syndrome et synchronisation bidirectionnelle avec la liste des localités. |
-| **P-B6** — rapport hebdomadaire PDF ou CSV | Réalisé | `Exporter CSV` : fichier agrégé `rapport_hebdomadaire_district_AAAA-MM-JJ.csv`, UTF-8 BOM, séparateur `;`. `Exporter Rapport PDF` : vue d'impression A4 institutionnelle avec indicateurs, alertes justifiées, messages de prévention et pied de page éthique, imprimable sans dépendance. |
+| **P-B3** — hors connexion | Non réalisé | — |
+| **P-B4** — canal SMS / USSD | Non réalisé | — |
+| **P-B5** — carte interactive | Réalisé | Leaflet local, 14 districts, quatre niveaux, filtre syndrome, tooltip et panneau synchronisé. |
+| **P-B6** — rapport hebdomadaire | Réalisé | CSV UTF-8/BOM et PDF A4 par impression, alertes et messages inclus. |
 
-Le GeoJSON, les agrégations et les exports sont locaux. Leaflet est chargé depuis un CDN, sans aucune tuile cartographique. P-B5 et P-B6 sont réalisés ; P-B1 à P-B4 ne sont pas revendiqués.
+## Garde-fous et limites connues
 
-## NF — Accessibilité
+- **Garde-fous :** anonymat, aucun diagnostic ni médicament, messages validés par le superviseur, rôles serveur, OTP professionnel à 6 chiffres (hash, 10 min, 5 essais), mots de passe hachés, clés hors dépôt, formulaire en moins d'une minute.
+- P-B1 à P-B4 non implémentés.
+- Données fictives ; `database/demo-data.sql` figé au 06/12/2026, régénérable par `php artisan db:seed`.
+- En local, l’envoi réel peut être activé par SMTP ; le code reste affiché pour les comptes de démonstration. En production, configurer un SMTP réel et l’encart disparaît.
+- Districts geoBoundaries pour la visualisation ; PDF par impression navigateur ; application locale sans synchronisation hors connexion.
+- Remise selon l'annexe C (dépôt Git, archive `.zip`, SHA256).
 
-- Un seul bouton « Écouter la page » par page, sur la landing page et les écrans citoyens P-O1, P-O2 et P-O6.
-- Lecture de l’ensemble du contenu de la page, découpé en segments pour les textes longs.
-- Utilisation de l’API native `window.speechSynthesis` en `fr-FR`, sans fichier MP3 ni service externe.
-- Bouton accessible avec retour visuel pendant la lecture ; un second clic arrête la lecture.
-- Message discret si la synthèse vocale n’est pas disponible.
+Vérifications : **38 tests, 342 assertions**, build Vite, import SQL validé, 357 signalements et 357 pivots.
 
-## Garde-fous respectés
-
-- Aucun nom ni numéro de téléphone demandé au citoyen ; la localité est le niveau géographique conservé.
-- Aucun diagnostic et aucune recommandation de médicament. La phrase de prudence est présente sur tous les écrans citoyens.
-- Mots de passe hachés, droits vérifiés côté serveur, `.env` exclu du dépôt.
-- Messages de prévention rédigés et validés par le superviseur.
-- Sources affichées pour les connaissances de santé publiques.
-
-## Limites connues
-
-- Les bonus P-B1 à P-B4 ne sont pas implémentés.
-- La traduction baoulé a été volontairement abandonnée pour ne pas livrer une traduction non vérifiée. L’aide vocale française reste disponible.
-- Le GeoJSON et les exports sont servis localement ; Leaflet CSS/JS est chargé depuis un CDN. L'application dépend d'un serveur local et de MySQL ; il n'y a pas de synchronisation hors connexion.
-- Les tracés des districts proviennent de geoBoundaries (World Bank / OCHA, 2016) et servent à la visualisation, pas à un usage géographique officiel.
-- Le rapport PDF est produit par l'impression du navigateur (`Imprimer / Enregistrer en PDF`) afin d'éviter une bibliothèque lourde.
-- La police est chargée depuis Google Fonts ; un repli système est prévu si Internet est indisponible.
-- Les données sont fictives et servent uniquement à la démonstration.
-- L'archive `.zip` et le commit final de référence restent à produire par l'équipe avant la remise.
-
-## Accès à la démonstration
-
-| Rôle | Identifiant | Mot de passe |
-| --- | --- | --- |
-| Superviseur | `superviseur@demo.local` | `Demo2026` |
-| Agent de santé | `asc@demo.local` | `Demo2026` |
-| Administrateur | `admin@demo.local` | `Demo2026` |
-
-Application : `http://127.0.0.1:8000`
-Documentation : `README.md`
-Journal IA : `journal_IA.md`
-Script de données : `database/Seeders/DemoSeeder.php`
+**Accès :** `http://127.0.0.1:8000` · citoyen `/accueil` · pro `/pro/login` puis `/pro/verify-otp` · comptes et installation dans `README.md` · journal dans `journal_IA.md`.

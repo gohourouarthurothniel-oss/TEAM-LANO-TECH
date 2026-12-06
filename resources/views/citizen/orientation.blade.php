@@ -4,11 +4,12 @@
 
 @php
     $selectedSigns = (array) old('signs', $report->severity_signs ?? []);
+    $syndromesLabel = $report->syndromes->isNotEmpty()
+        ? $report->syndromes->pluck('label')->join(', ')
+        : ($report->syndrome?->label ?? 'Symptômes signalés');
 @endphp
 
 @section('content')
-    @include('partials.notice', ['width' => 'narrow'])
-    @include('partials.page-audio-button')
 
     <header class="appbar">
         <div class="appbar-inner narrow">
@@ -37,7 +38,7 @@
                     <x-icon name="droplet" class="size-5" />
                 </span>
                 <div class="min-w-0">
-                    <p class="text-sm font-semibold">{{ $report->syndrome?->label }}</p>
+                    <p class="text-sm font-semibold">{{ $syndromesLabel }}</p>
                     <p class="meta mt-0.5">{{ $report->locality?->name }} · <span>signalement anonyme</span></p>
                 </div>
             </div>
@@ -56,17 +57,22 @@
 
                 <div class="card divide-y divide-line p-0">
                     @foreach ($signsConfig as $key => $sign)
+                        @php $isChecked = in_array($key, $selectedSigns, true); @endphp
                         <label class="flex min-h-16 cursor-pointer items-center justify-between gap-4 px-4 py-3">
                             <span class="text-sm leading-5">{{ $sign['label'] }}</span>
-                            <span class="sign-toggle">
+                            <span
+                                @class(['sign-toggle', 'is-yes' => $isChecked, 'is-no' => !$isChecked])
+                                data-sign-toggle
+                            >
                                 <input
                                     type="checkbox"
                                     name="signs[]"
                                     value="{{ $key }}"
-                                    @checked(in_array($key, $selectedSigns, true))
+                                    aria-label="{{ $sign['label'] }} — cocher pour Oui"
+                                    @checked($isChecked)
                                 >
-                                <span class="no">Non</span>
-                                <span class="yes">Oui</span>
+                                <span class="no" aria-hidden="true">Non</span>
+                                <span class="yes" aria-hidden="true">Oui</span>
                             </span>
                         </label>
                     @endforeach
@@ -90,6 +96,3 @@
     </div>
 @endsection
 
-@push('scripts')
-    <script src="{{ asset('static/js/audio-reader.js') }}" defer></script>
-@endpush
